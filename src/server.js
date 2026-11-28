@@ -5,3 +5,4 @@ if (!process.env.JWT_SECRET) { console.error('JWT_SECRET is not set'); process.e
 const port = process.env.PORT || 3000;
 app.listen(port, () => console.log(`Recovery module running at http://localhost:${port}`));
 if (process.env.ENABLE_CRON === 'true') startCron();
+;

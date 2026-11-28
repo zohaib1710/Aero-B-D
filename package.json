@@ -1,0 +1,25 @@
+{
+  "name": "shop-recovery-module",
+  "version": "1.0.0",
+  "description": "Shop sales recovery module: pending, overdue and complete tracking (PostgreSQL + Node.js + web interface)",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "db:setup": "psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -f db/01_schema.sql -f db/02_procedures.sql -f db/03_seed.sql",
+    "db:demo": "psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -f db/04_demo_data.sql",
+    "db:test": "psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -f db/05_test.sql",
+    "test": "node --test test/api.test.js && node --test test/ui.test.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "helmet": "^7.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "node-cron": "^3.0.3",
+    "pg": "^8.11.5",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": { "jsdom": "^24.1.0" },
+  "engines": { "node": ">=18" }
+}

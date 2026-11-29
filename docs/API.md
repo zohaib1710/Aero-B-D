@@ -1,0 +1,39 @@
+# HTTP API contract
+
+All business endpoints use `/api/v1`. The typed validation schemas and response interfaces live in `@aero-group/contracts`. Money is a decimal string; counts and numeric record IDs are numbers. Dates are `YYYY-MM-DD` business dates; timestamps retain their timezone/instant.
+
+Collections return `{items,total,page,pageSize}`. Supported page sizes are 1–100, default 25. `page` starts at 1. Search is `q`; sale filters are `status`, `floor_id`, `type_id`, `officer_id` and `customer_id`. The server validates sorting against a whitelist; user input never becomes a SQL identifier. Officers cannot override their own scope with an officer filter.
+
+Errors return `{error:{code,message,details?,requestId}}`. Validation details contain field/message pairs. 400 means invalid input or business rule, 401 means no valid session, 403 means forbidden, 404 missing resource, 409 conflict, 429 throttled, 503 unavailable or not configured. Operational logs contain request IDs and error codes, not SQL parameters or personal data.
+
+## Authentication
+
+`GET /auth/csrf` sets an HttpOnly CSRF cookie and returns its matching token. All subsequent browser mutations send that token in `X-CSRF-Token`; cookies are sent on the same origin. Cross-origin writes are rejected. `POST /auth/login` accepts email/password and returns the staff profile while setting HttpOnly access/refresh cookies. `GET /auth/me` validates identity and active staff membership. `POST /auth/logout` revokes the local session and clears cookies.
+
+`POST /auth/forgot-password` returns a generic response to avoid account enumeration. Auth emails link to `GET /auth/confirm?token_hash=...&type=invite|recovery`. It establishes a password-update flow and redirects to `/reset-password`. `POST /auth/reset-password` requires that flow and a password of at least 12 characters. Public signup is disabled at Supabase.
+
+## Business endpoints
+
+| Area              | Endpoints                                                                                                                 | Access                                                                           |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Branding          | `GET /branding`                                                                                                           | Public, approved business fields only                                            |
+| Customers         | `GET/POST /customers`, `GET/PATCH /customers/:id`                                                                         | Shared directory; officer editing requires creator or assigned-sale relationship |
+| Customer history  | `GET /customers/:id/receipts`, `/followups`, `/reminders`                                                                 | Server scopes rows and summary totals to permitted sales                         |
+| Sales             | `GET /sales`, `GET /sales/:id`, `POST /sales/preview`, `POST /sales`                                                      | Detail scoped to assigned officer; creation admin/manager/officer                |
+| Sale history      | `GET /sales/:id/receipts`, `/followups`, `/reminders`                                                                     | Same sale permission                                                             |
+| Recovery          | `GET /recovery/dashboard`, `GET /recovery/alerts`, `POST /followups`                                                      | Officer scope enforced                                                           |
+| Receipts          | `GET/POST /receipts`, `POST /receipts/preview`, `POST /receipts/:id/clear`, `/bounce`                                     | Admin/manager/accounts                                                           |
+| Reversal / waiver | `POST /receipts/:id/reverse`, `POST /fees/:id/waive`                                                                      | Admin/manager, with reason                                                       |
+| Cancellation      | `POST /sales/:id/cancel`                                                                                                  | Admin/manager, with reason                                                       |
+| Inventory         | `GET /lookups`, `/floors`, `/customer-types`, `/shops`; inventory create/update; `POST /shops/bulk`; unused type deletion | Reads authenticated, mutations admin/manager                                     |
+| Rules             | `GET /settings`, `PUT /settings/:key`                                                                                     | Admin/manager                                                                    |
+| Company           | `GET /business`, `PATCH /business`                                                                                        | Read authenticated, update admin                                                 |
+| Staff             | `GET /staff`, `POST /staff/invite`, `PATCH /staff/:id`                                                                    | Admin only; final active admin and self-access protected                         |
+| Reminders         | `GET /sales/:id/reminder-preview`; `POST /sales/:id/remind` with `channel` email/sms/whatsapp; `GET /reminders`           | Preview/create scoped by sale; global history admin/manager                      |
+| Operations        | `GET /operations`, `POST /jobs/nightly`, `POST /reminders/dispatch`                                                       | Admin/manager; deployment switches still enforced                                |
+
+`POST /receipts` requires a UUID `Idempotency-Key`. Retrying the identical payment with the same key returns its original result; changing its body or actor conflicts. The UI keeps the key when retrying an unchanged submission.
+
+The initial sale detail includes its schedule and first history pages; subsequent history pages use dedicated endpoints. Cancelled sales leave the recovery view, matching version 1. Customer financial summaries describe active/completed sales; historical receipts can also include cancelled permitted sales.
+
+Internal job endpoints `/internal/nightly` and `/internal/dispatch` require a separate 32+ character Bearer job secret and are not browser/session endpoints. They do not accept arbitrary SQL or financial dates. `/health` checks the process; `/ready` also checks the application database schema. Job execution and email are off by default.

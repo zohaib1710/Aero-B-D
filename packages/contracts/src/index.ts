@@ -1,0 +1,287 @@
+import { z } from 'zod';
+
+export const roles = ['admin', 'manager', 'accounts', 'officer'] as const;
+export type Role = (typeof roles)[number];
+export type Staff = {
+  id: number;
+  auth_user_id?: string;
+  name: string;
+  email: string;
+  role: Role;
+  active: boolean;
+};
+export const business = {
+  app_name: 'Aero Group',
+  organization: 'Aero Group of Companies',
+  description: 'Karachi-based property developer with commercial, retail, and residential projects',
+  website: 'https://aerogroupintl.com/',
+  email: 'info@aerogroupintl.com',
+  phone: '+92 21 36820082',
+  mobile: '+92 333 0323318',
+  address: 'D-99, Block-5, Federal B Area, Near Tahir Villas Chowrangi, Karachi, Pakistan',
+  currency: 'PKR',
+  timezone: 'Asia/Karachi',
+  logo: '/brand/logo.png',
+};
+export type Business = typeof business;
+export const id = z.coerce.number().int().positive();
+export const date = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD')
+  .refine((v) => {
+    const d = new Date(v + 'T00:00:00Z');
+    return !Number.isNaN(d.valueOf()) && d.toISOString().slice(0, 10) === v;
+  }, 'Enter a real date');
+export const amount = z
+  .union([
+    z.string().regex(/^\d{1,12}(\.\d{1,2})?$/, 'Use an amount with at most two decimals'),
+    z.number().finite().nonnegative().max(999999999999.99).multipleOf(0.01),
+  ])
+  .transform(String);
+export const positiveAmount = amount.refine((v) => Number(v) > 0, 'Amount must be positive');
+export const pagination = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+  q: z.string().max(150).default(''),
+  sort: z.string().max(40).optional(),
+  direction: z.enum(['asc', 'desc']).default('asc'),
+});
+export type Pagination = z.infer<typeof pagination>;
+export type Page<T> = { items: T[]; total: number; page: number; pageSize: number };
+export const customerSchema = z.object({
+  name: z.string().trim().min(2).max(160),
+  cnic: z
+    .string()
+    .regex(/^\d{5}-\d{7}-\d$/, 'CNIC must look like 42101-1234567-1')
+    .nullable()
+    .optional(),
+  phone: z.string().min(7).max(30).nullable().optional(),
+  whatsapp: z.string().min(7).max(30).nullable().optional(),
+  address: z.string().max(1000).nullable().optional(),
+  email: z.string().email().max(254).nullable().optional(),
+  type_id: id,
+  opt_out: z.boolean().optional(),
+});
+export const salePlanSchema = z.object({
+  shop_id: id,
+  discount_pct: z.coerce.number().min(0).max(100).default(0),
+  booking_amount: positiveAmount.optional(),
+  installments: z.coerce.number().int().min(1).max(240).default(12),
+  first_due: date,
+  freq_months: z.coerce.number().int().min(1).max(120).default(1),
+  possession_amount: amount.default('0'),
+  possession_date: date.optional(),
+});
+export const saleSchema = salePlanSchema.extend({
+  customer_id: id,
+  officer_id: id.optional(),
+  booking_amount: positiveAmount,
+});
+export const receiptSchema = z
+  .object({
+    sale_id: id,
+    amount: positiveAmount,
+    mode: z.enum(['cash', 'bank', 'cheque']),
+    cheque_no: z.string().max(100).optional(),
+    received_on: date.optional(),
+  })
+  .refine((v) => v.mode !== 'cheque' || !!v.cheque_no?.trim(), {
+    message: 'A cheque number is required',
+    path: ['cheque_no'],
+  });
+export const followupSchema = z
+  .object({
+    sale_id: id,
+    channel: z.enum(['call', 'visit', 'sms', 'whatsapp', 'note']),
+    note: z.string().max(4000).optional(),
+    outcome: z.string().trim().min(2).max(500),
+    promise_date: date.optional(),
+    promise_amount: positiveAmount.optional(),
+  })
+  .refine((v) => !v.promise_date || !!v.promise_amount, {
+    message: 'A promise requires an amount',
+    path: ['promise_amount'],
+  });
+export const reasonSchema = z.object({ reason: z.string().trim().min(3).max(1000) });
+export const floorSchema = z.object({
+  code: z.string().trim().min(1).max(5),
+  name: z.string().trim().min(2).max(100),
+  sort_order: z.coerce.number().int(),
+});
+export const typeSchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  description: z.string().max(1000).nullable().optional(),
+  grace_days: z.coerce.number().int().min(0).max(3650).nullable().optional(),
+  late_fee_pct_month: z.coerce.number().min(0).max(100).nullable().optional(),
+});
+export const shopSchema = z.object({
+  shop_no: z.string().trim().min(1).max(50),
+  floor_id: id,
+  area_sqft: positiveAmount,
+  rate_per_sqft: amount,
+});
+export const inviteSchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  email: z.string().email().max(254),
+  role: z.enum(roles),
+});
+export const businessSchema = z.object({
+  organization: z.string().trim().min(2).max(150),
+  description: z.string().max(500),
+  website: z
+    .string()
+    .url()
+    .refine((v) => new URL(v).protocol === 'https:', 'Use HTTPS'),
+  email: z.string().email(),
+  phone: z.string().max(40),
+  mobile: z.string().max(40),
+  address: z.string().max(1000),
+});
+export const canReceive = (role: Role) => ['admin', 'manager', 'accounts'].includes(role);
+export const canManage = (role: Role) => ['admin', 'manager'].includes(role);
+export const canSell = (role: Role) => ['admin', 'manager', 'officer'].includes(role);
+export function canEditCustomer(staff: Staff, creator: number | null, assigned: boolean) {
+  return staff.role !== 'officer' || creator === staff.id || assigned;
+}
+export function businessDate(now = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Karachi',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+}
+export function pageResult<T>(items: T[], total: number, p: Pagination): Page<T> {
+  return { items, total, page: p.page, pageSize: p.pageSize };
+}
+export interface Customer {
+  id: number;
+  name: string;
+  cnic: string | null;
+  phone: string | null;
+  whatsapp: string | null;
+  address: string | null;
+  email: string | null;
+  type_id: number;
+  customer_type: string;
+  opt_out: boolean;
+  created_by: number | null;
+  can_edit?: boolean;
+  created_at: string;
+}
+export interface Sale {
+  sale_id: number;
+  customer_id: number;
+  customer: string;
+  customer_type: string;
+  shop_id: number;
+  shop_no: string;
+  floor: string;
+  floor_id: number;
+  type_id: number;
+  officer_id: number;
+  officer: string;
+  status: 'pending' | 'overdue' | 'complete';
+  net_price: string;
+  received: string;
+  balance: string;
+  overdue_amount: string;
+  pending_amount: string;
+  fee_due: string;
+  next_due: string | null;
+  max_days_late: number;
+  grace_days: number;
+  sold_on: string;
+  completed_on: string | null;
+  phone: string | null;
+  opt_out: boolean;
+}
+export type RecordRow = Record<string, unknown>;
+export interface Dashboard {
+  totals: {
+    sales: number;
+    sale_value: string;
+    received: string;
+    balance: string;
+    overdue_amount: string;
+    pending_amount: string;
+    late_fees: string;
+  };
+  by_status: Partial<Record<Sale['status'], { count: number; amount: string }>>;
+  by_floor: {
+    floor: string;
+    floor_id: number;
+    complete: number;
+    pending: number;
+    overdue: number;
+  }[];
+  by_type: { type: string; type_id: number; complete: number; pending: number; overdue: number }[];
+}
+export interface Schedule {
+  installment_id: number;
+  seq: number;
+  kind: string;
+  due_date: string;
+  amount: string;
+  paid_amount: string;
+  unpaid: string;
+  status: Sale['status'];
+  days_late: number;
+  fee_due: string;
+  fee_id: number | null;
+}
+export interface Receipt {
+  id: number;
+  sale_id: number;
+  customer?: string;
+  shop_no?: string;
+  received_on: string;
+  amount: string;
+  mode: string;
+  cheque_no: string | null;
+  cheque_status: string;
+  is_reversed: boolean;
+  reversal_reason: string | null;
+  unallocated: string;
+}
+export interface Followup {
+  id: number;
+  sale_id: number;
+  officer: string;
+  channel: string;
+  outcome: string;
+  note: string | null;
+  promise_date: string | null;
+  promise_amount: string | null;
+  promise_status: string;
+  created_at: string;
+}
+export interface Reminder {
+  id: number;
+  sale_id: number;
+  customer?: string;
+  channel: string;
+  reminder_date: string;
+  message: string;
+  status: string;
+  error: string | null;
+  attempts: number;
+}
+export interface SaleDetail {
+  sale: Sale;
+  schedule: Schedule[];
+  receipts: Page<Receipt>;
+  followups: Page<Followup>;
+  reminders: Page<Reminder>;
+}
+export interface Lookups {
+  floors: { id: number; code: string; name: string; sort_order: number }[];
+  types: {
+    id: number;
+    name: string;
+    description: string | null;
+    grace_days: number | null;
+    late_fee_pct_month: string | null;
+  }[];
+  officers: { id: number; name: string }[];
+}

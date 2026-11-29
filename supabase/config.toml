@@ -1,0 +1,22 @@
+project_id = "aero-group"
+[api]
+enabled = false
+[db]
+port = 54322
+major_version = 17
+[db.seed]
+enabled = false
+[auth]
+enabled = true
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173/api/v1/auth/confirm"]
+enable_signup = false
+[auth.email]
+enable_signup = false
+enable_confirmations = true
+[auth.email.template.invite]
+subject = "Your Aero Group invitation"
+content_path = "./templates/invite.html"
+[auth.email.template.recovery]
+subject = "Reset your Aero Group password"
+content_path = "./templates/recovery.html"

@@ -1,0 +1,27 @@
+name: Encrypted production database backup
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 22 * * *'
+permissions:
+  contents: read
+jobs:
+  backup:
+    if: github.event.repository.private
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - run: sudo apt-get update && sudo apt-get install -y age
+      - run: bash scripts/backup.sh
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_BACKUP_DB_URL }}
+          BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aero-group-encrypted-backup-${{ github.run_id }}
+          path: backups/*.age
+          retention-days: 14
+          if-no-files-found: error

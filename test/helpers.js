@@ -1,5 +1,6 @@
-// Shared by the API and UI tests. Run them on a DEVELOPMENT database that has the schema and seed loaded
-// but NOT the demo data: cleanup wipes all sales, customers and extra shops.
+// Archived version 1 reference. Block execution before loading any database module.
+throw new Error('ARCHIVED_TESTS_DISABLED: Run npm test; current tests use disposable PostgreSQL and cannot connect to a configured database.');
+// Historical helpers are retained below solely for compatibility review.
 require('dotenv').config();
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret';
 const app = require('../src/app');

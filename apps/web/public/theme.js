@@ -1,0 +1,1 @@
+try { const preference = localStorage.getItem('aero-theme'); document.documentElement.classList.toggle('dark', preference === 'dark' || (!preference && matchMedia('(prefers-color-scheme: dark)').matches)); } catch {}

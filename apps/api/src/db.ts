@@ -28,10 +28,14 @@ export async function query<T extends QueryResultRow = QueryResultRow>(
 ) {
   return (context.getStore() || pool).query<T>(sql, params);
 }
-export async function transaction<T>(actor: number | null, fn: () => Promise<T>): Promise<T> {
+export async function transaction<T>(
+  actor: number | null,
+  fn: () => Promise<T>,
+  readOnly = false,
+): Promise<T> {
   const client = await pool.connect();
   try {
-    await client.query('BEGIN');
+    await client.query(readOnly ? 'BEGIN READ ONLY' : 'BEGIN');
     await client.query(
       "SELECT set_config('app.actor_id',$1,true),set_config('TimeZone','Asia/Karachi',true)",
       [actor?.toString() || ''],

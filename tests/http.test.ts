@@ -201,3 +201,38 @@ it('records an unchanged payment retry only once and rejects a changed request k
       .rows[0].n,
   ).toBe(1);
 });
+it('protects recovery graph data with the same officer scope as the dashboard', async () => {
+  const own = await (await call('/recovery/insights')).json();
+  const override = await (await call('/recovery/insights?officer_id=5')).json();
+  expect(override).toEqual(own);
+  expect(own.ageing).toHaveLength(4);
+  expect(own.collections).toHaveLength(6);
+  expect(own.upcoming).toHaveLength(8);
+  const all = await (await call('/recovery/insights', 'GET', undefined, 'admin')).json();
+  const sum = (rows: { amount: string }[]) =>
+    rows.reduce((total, r) => total + Number(r.amount), 0);
+  expect(sum(all.upcoming)).toBeGreaterThan(sum(own.upcoming));
+  expect((await call('/recovery/insights?floor_id=-1')).status).toBe(400);
+});
+it('validates all global filters on each recovery endpoint and scopes customer aggregates', async () => {
+  for (const path of ['/sales', '/recovery/dashboard', '/recovery/insights', '/recovery/alerts']) {
+    for (const invalid of [
+      'floor_id=-1',
+      'type_id=abc',
+      'status=invalid',
+      'officer_id=0',
+      'customer_id=-2',
+      'q=' + 'x'.repeat(151),
+    ])
+      expect((await call(path + '?' + invalid)).status).toBe(400);
+  }
+  const filters = '?customer_id=1&officer_id=5'; // Belongs to the other officer.
+  expect((await (await call('/sales' + filters)).json()).total).toBe(0);
+  expect((await (await call('/recovery/dashboard' + filters)).json()).totals.sales).toBe(0);
+  const insights = await (await call('/recovery/insights' + filters)).json();
+  expect(insights.collections.every((row: { amount: string }) => Number(row.amount) === 0)).toBe(
+    true,
+  );
+  const alerts = await (await call('/recovery/alerts' + filters)).json();
+  expect(Object.values(alerts).every((group: any) => group.total === 0)).toBe(true);
+});

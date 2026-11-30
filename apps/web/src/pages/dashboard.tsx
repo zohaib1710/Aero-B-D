@@ -1,17 +1,9 @@
-import { ChartContainer, ChartTooltipContent } from '@/components/ui/chart';
-import { useState } from 'react';
+import './dashboard.css';
+import { PrincipalPosition, RecoveryVisuals } from '@/components/recovery-visuals';
+import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
-import {
-  AlertCircle,
-  Clock3,
-  CheckCheck,
-  Wallet,
-  RefreshCw,
-  Plus,
-  SlidersHorizontal,
-} from 'lucide-react';
+import { RefreshCw, Plus, X, ArrowUpRight, Wallet, Clock3, ReceiptText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Sheet,
@@ -27,20 +19,23 @@ import {
   SearchBox,
   Status,
   Money,
-  useList,
+  Empty,
 } from '@/components/shared';
 import { SalesTable } from '@/components/sales-table';
-import { api, params } from '@/lib/api';
+import { api } from '@/lib/api';
 import { money, day } from '@/lib/utils';
 import { useSession } from '@/lib/session';
 import {
   canSell,
+  saleFilterSchema,
   type Dashboard,
+  type RecoveryInsights,
   type Sale,
   type Page,
   type Lookups,
   type SaleDetail,
 } from '@aero-group/contracts';
+
 type Alerts = Record<
   string,
   {
@@ -55,107 +50,69 @@ type Alerts = Record<
     }[];
   }
 >;
+const statusLabels = { overdue: 'Overdue', pending: 'Pending', complete: 'Principal paid' };
+const scopeKeys = ['q', 'floor_id', 'type_id', 'status', 'officer_id', 'customer_id'] as const;
+
 export function Breakdown({
   title,
-  description,
   rows,
   label,
+  selected,
+  status,
   onClick,
 }: {
   title: string;
-  description: string;
   rows: Record<string, string | number>[];
-  label: string;
-  onClick: (r: Record<string, string | number>) => void;
+  label: 'floor' | 'type';
+  selected: string;
+  status: string;
+  onClick: (row: Record<string, string | number>, status?: string) => void;
 }) {
   return (
-    <section className="panel">
-      <div className="section-heading">
-        <div>
-          <h2>{title}</h2>
-          <p className="section-subtitle">{description}</p>
-        </div>
-      </div>
-      {rows.length ? (
-        <>
-          <ChartContainer
-            className="h-[220px] w-full"
-            config={{
-              overdue: { label: 'Overdue', color: '#c64b53' },
-              pending: { label: 'Pending', color: '#c5aa02' },
-              complete: { label: 'Complete', color: '#2a8c63' },
-            }}
-          >
-            <BarChart
-              data={rows}
-              layout="vertical"
-              margin={{ left: 0, right: 10 }}
-              barSize={16}
-              accessibilityLayer
-            >
-              <CartesianGrid horizontal={false} stroke="var(--border)" strokeDasharray="3 3" />
-              <XAxis
-                type="number"
-                allowDecimals={false}
-                tick={{ fill: 'var(--muted)', fontSize: 12 }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <YAxis
-                type="category"
-                dataKey={label}
-                width={86}
-                tick={{ fill: 'var(--muted)', fontSize: 12 }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <Tooltip
-                content={<ChartTooltipContent />}
-                cursor={{ fill: 'var(--secondary)' }}
-                contentStyle={{
-                  background: 'var(--card)',
-                  border: '1px solid var(--border)',
-                  borderRadius: 10,
-                  fontSize: 13,
-                  color: 'var(--foreground)',
-                }}
-              />
-              {['overdue', 'pending', 'complete'].map((key, i) => (
-                <Bar
-                  key={key}
-                  dataKey={key}
-                  stackId="sales"
-                  isAnimationActive={false}
-                  fill={['#c64b53', '#c5aa02', '#2a8c63'][i]}
-                  onClick={(_, index) => onClick(rows[index])}
-                />
-              ))}
-            </BarChart>
-          </ChartContainer>
-          <div className="chart-legend">
-            {['Overdue', 'Pending', 'Complete'].map((v, i) => (
-              <span key={v}>
-                <i style={{ background: ['#c64b53', '#c5aa02', '#2a8c63'][i] }} />
-                {v}
-              </span>
-            ))}
-          </div>
-          <details className="mt-4 text-xs muted">
-            <summary>View values and filter</summary>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {rows.map((r, i) => (
-                <button key={i} className="inline-stat" onClick={() => onClick(r)}>
-                  {r[label]}: {r.overdue} overdue, {r.pending} pending, {r.complete} complete
-                </button>
-              ))}
-            </div>
-          </details>
-        </>
-      ) : (
-        <div className="empty-state !py-10">
-          <p>No sales in this selection.</p>
-        </div>
-      )}
+    <section className="distribution-panel">
+      <h3>{title}</h3>
+      {!rows.length && <p className="visual-empty">No sales in this selection.</p>}
+      <ul className="distribution-list">
+        {rows.map((row) => {
+          const total = Number(row.overdue) + Number(row.pending) + Number(row.complete);
+          return (
+            <li key={row[label + '_id']}>
+              <button
+                className="distribution-name"
+                aria-pressed={selected === String(row[label + '_id'])}
+                onClick={() => onClick(row)}
+              >
+                <span>{row[label]}</span>
+                <small>
+                  {total} {total === 1 ? 'sale' : 'sales'} <ArrowUpRight size={13} />
+                </small>
+              </button>
+              <div className="distribution-track" aria-hidden="true">
+                {(['overdue', 'pending', 'complete'] as const).map((kind) => (
+                  <span
+                    key={kind}
+                    className={kind}
+                    style={{ width: `${total ? (Number(row[kind]) / total) * 100 : 0}%` }}
+                  />
+                ))}
+              </div>
+              <div className="distribution-counts">
+                {(['overdue', 'pending', 'complete'] as const).map((kind) => (
+                  <button
+                    key={kind}
+                    aria-label={`Filter ${row[label]}: ${statusLabels[kind]}`}
+                    aria-pressed={selected === String(row[label + '_id']) && status === kind}
+                    onClick={() => onClick(row, kind)}
+                  >
+                    <i className={`status-dot ${kind}`} />
+                    {row[kind]} {statusLabels[kind]}
+                  </button>
+                ))}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }
@@ -222,43 +179,94 @@ export function SalePreview({ id, onClose }: { id: number | null; onClose: () =>
 }
 export default function DashboardPage({ salesOnly = false }: { salesOnly?: boolean }) {
   const { user } = useSession();
-  const list = useList(),
-    [search, setSearch] = useSearchParams();
+  const [search, setSearch] = useSearchParams();
   const [preview, setPreview] = useState<number | null>(null);
+  useEffect(() => {
+    const close = () => setPreview(null);
+    window.addEventListener('aero:assistant-open', close);
+    return () => window.removeEventListener('aero:assistant-open', close);
+  }, []);
   const floor = search.get('floor_id') || '',
     type = search.get('type_id') || '',
-    status = search.get('status') || '';
-  const set = (key: string, value: string) => list.change(key, value);
-  const lookups = useQuery({ queryKey: ['lookups'], queryFn: () => api<Lookups>('/lookups') });
-  const d = useQuery({
-    queryKey: ['dashboard', floor, type],
-    queryFn: ({ signal }) =>
-      api<Dashboard>('/recovery/dashboard?' + params({ floor_id: floor, type_id: type }), {
-        signal,
-      }),
-    refetchInterval: 60000,
-    enabled: !salesOnly,
+    status = search.get('status') || '',
+    term = search.get('q') || '';
+  const scope = new URLSearchParams();
+  for (const key of scopeKeys) if (search.has(key)) scope.set(key, search.get(key)!);
+  const filterQuery = scope.toString();
+  const validation = saleFilterSchema.safeParse(Object.fromEntries(scope));
+  const valid = validation.success;
+  const setFilters = (values: Record<string, string>) =>
+    setSearch((previous) => {
+      const next = new URLSearchParams(previous);
+      for (const [key, value] of Object.entries(values)) {
+        if (value) next.set(key, value);
+        else next.delete(key);
+      }
+      next.delete('page');
+      return next;
+    });
+  const set = (key: string, value: string) => setFilters({ [key]: value });
+  const clearFilters = () =>
+    setSearch((previous) => {
+      const next = new URLSearchParams(previous);
+      for (const key of scopeKeys) next.delete(key);
+      next.delete('page');
+      return next;
+    });
+  const lookups = useQuery({
+    queryKey: ['lookups'],
+    queryFn: ({ signal }) => api<Lookups>('/lookups', { signal }),
   });
-  const sales = useQuery({
-    queryKey: ['sales', search.toString()],
-    queryFn: ({ signal }) => api<Page<Sale>>('/sales?' + search.toString(), { signal }),
-    placeholderData: (previous) => previous,
+  const d = useQuery({
+    queryKey: ['dashboard', filterQuery],
+    queryFn: ({ signal }) => api<Dashboard>('/recovery/dashboard?' + filterQuery, { signal }),
     refetchInterval: 60000,
+    enabled: valid && !salesOnly,
+  });
+  const insights = useQuery({
+    queryKey: ['recovery-insights', filterQuery],
+    queryFn: ({ signal }) => api<RecoveryInsights>('/recovery/insights?' + filterQuery, { signal }),
+    refetchInterval: 60000,
+    enabled: valid && !salesOnly,
   });
   const alerts = useQuery({
-    queryKey: ['alerts'],
-    queryFn: () => api<Alerts>('/recovery/alerts'),
+    queryKey: ['alerts', filterQuery],
+    queryFn: ({ signal }) => api<Alerts>('/recovery/alerts?' + filterQuery, { signal }),
     refetchInterval: 60000,
-    enabled: !salesOnly,
+    enabled: valid && !salesOnly,
   });
+  const sales = useQuery({
+    queryKey: ['sales', filterQuery, search.toString()],
+    queryFn: ({ signal }) => api<Page<Sale>>('/sales?' + search.toString(), { signal }),
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === filterQuery ? previous : undefined,
+    refetchInterval: 60000,
+    enabled: valid,
+  });
+  const refreshing =
+    sales.isFetching || (!salesOnly && (d.isFetching || insights.isFetching || alerts.isFetching));
   const refresh = () => {
-    d.refetch();
     sales.refetch();
-    alerts.refetch();
+    if (!salesOnly) {
+      d.refetch();
+      insights.refetch();
+      alerts.refetch();
+    }
   };
-  const titles = ['Overdue', 'Pending', 'Complete', 'Outstanding principal'];
-  const kinds = ['overdue', 'pending', 'complete', 'total'] as const;
-  const icons = [AlertCircle, Clock3, CheckCheck, Wallet];
+  const chips = scopeKeys
+    .filter((key) => scope.has(key))
+    .map((key) => {
+      const raw = scope.get(key)!;
+      const labels: Record<string, string> = {
+        q: `Search: ${raw}`,
+        floor_id: `Floor: ${lookups.data?.floors.find((f) => String(f.id) === raw)?.name || raw}`,
+        type_id: `Customer type: ${lookups.data?.types.find((t) => String(t.id) === raw)?.name || raw}`,
+        status: `Status: ${statusLabels[raw as keyof typeof statusLabels] || raw}`,
+        officer_id: `Officer: ${user?.role === 'officer' ? user.name : lookups.data?.officers.find((o) => String(o.id) === raw)?.name || raw}`,
+        customer_id: `Customer #${raw}`,
+      };
+      return { key, label: labels[key] };
+    });
   return (
     <>
       <PageHeader
@@ -267,13 +275,13 @@ export default function DashboardPage({ salesOnly = false }: { salesOnly?: boole
         description={
           salesOnly
             ? 'A complete view of permitted shop sales and their payment status.'
-            : 'Keep every payment, customer, and commitment in view.'
+            : 'A clear view of payments received, payments due, and customers to follow up.'
         }
         actions={
           <>
-            <Button variant="outline" onClick={refresh}>
-              <RefreshCw size={16} className={d.isFetching ? 'animate-spin' : ''} />
-              Refresh
+            <Button variant="outline" onClick={refresh} disabled={!valid || refreshing}>
+              <RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} />
+              {refreshing ? 'Refreshing...' : 'Refresh'}
             </Button>
             {user && canSell(user.role) && (
               <Button asChild>
@@ -286,191 +294,343 @@ export default function DashboardPage({ salesOnly = false }: { salesOnly?: boole
           </>
         }
       />
-      {!salesOnly &&
-        (d.isPending ? (
-          <Loading />
-        ) : d.error ? (
-          <ErrorState error={d.error} retry={() => d.refetch()} />
-        ) : (
-          d.data && (
-            <>
-              <div className="metric-grid">
-                {kinds.map((kind, i) => {
-                  const Icon = icons[i],
-                    metric = kind === 'total' ? null : d.data.by_status[kind];
-                  return (
-                    <button
-                      key={kind}
-                      className={`metric ${kind} ${status === kind ? 'selected' : ''}`}
-                      onClick={() => kind !== 'total' && set('status', status === kind ? '' : kind)}
-                      type="button"
-                    >
-                      <div className="metric-label">
-                        {titles[i]}
-                        <span className="metric-icon">
-                          <Icon size={18} />
-                        </span>
-                      </div>
-                      <div className="metric-value">
-                        {kind === 'total'
-                          ? money(d.data.totals.balance, false)
-                          : metric?.count || 0}
-                      </div>
-                      <div className="metric-detail">
-                        {kind === 'total'
-                          ? 'PKR · Fees shown separately'
-                          : `${money(metric?.amount || '0')} ${kind === 'complete' ? 'recovered' : kind === 'overdue' ? 'past due' : 'upcoming'}`}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="chart-grid">
-                <Breakdown
-                  title="Recovery by floor"
-                  description="Sale counts by recovery status. Select a bar to filter."
-                  rows={d.data.by_floor}
-                  label="floor"
-                  onClick={(r) =>
-                    set('floor_id', floor === String(r.floor_id) ? '' : String(r.floor_id))
-                  }
-                />
-                <Breakdown
-                  title="Customer mix"
-                  description="Recovery status across your customer types."
-                  rows={d.data.by_type}
-                  label="type"
-                  onClick={(r) =>
-                    set('type_id', type === String(r.type_id) ? '' : String(r.type_id))
-                  }
-                />
-              </div>
-            </>
-          )
-        ))}
-      <section className="mt-7">
-        <div className="section-heading">
-          <div>
-            <h2>{salesOnly ? 'All sales' : 'Sales requiring your attention'}</h2>
-            <p className="section-subtitle">
-              One row per sale · Latest update{' '}
-              {sales.dataUpdatedAt
-                ? new Date(sales.dataUpdatedAt).toLocaleTimeString('en-PK', {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })
-                : 'pending'}
-            </p>
+      <section className="dashboard-filters" aria-label="Dashboard filters">
+        <div className="dashboard-filter-fields">
+          <div className="dashboard-search">
+            <label htmlFor="dashboard-search">Search</label>
+            <SearchBox
+              id="dashboard-search"
+              value={term}
+              onChange={(value) => set('q', value)}
+              placeholder="Search customer, shop or phone…"
+            />
           </div>
-          <SlidersHorizontal size={18} className="muted" />
+          <div>
+            <label htmlFor="dashboard-floor">Floor</label>
+            <select
+              id="dashboard-floor"
+              className="filter-select"
+              aria-label="Filter by floor"
+              value={floor}
+              onChange={(e) => set('floor_id', e.target.value)}
+            >
+              <option value="">All floors</option>
+              {lookups.data?.floors.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="dashboard-type">Customer type</label>
+            <select
+              id="dashboard-type"
+              className="filter-select"
+              aria-label="Filter by customer type"
+              value={type}
+              onChange={(e) => set('type_id', e.target.value)}
+            >
+              <option value="">All customer types</option>
+              {lookups.data?.types.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="dashboard-status">Status</label>
+            <select
+              id="dashboard-status"
+              className="filter-select"
+              aria-label="Filter by status"
+              value={status}
+              onChange={(e) => set('status', e.target.value)}
+            >
+              <option value="">All statuses</option>
+              {Object.entries(statusLabels).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
-        <div className="filterbar">
-          <SearchBox
-            value={list.q}
-            onChange={(v) => set('q', v)}
-            placeholder="Search customer, shop or phone…"
-          />
-          <select
-            className="filter-select"
-            aria-label="Filter by floor"
-            value={floor}
-            onChange={(e) => set('floor_id', e.target.value)}
-          >
-            <option value="">All floors</option>
-            {lookups.data?.floors.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.name}
-              </option>
+        <div className="dashboard-filter-summary">
+          <span role="status" aria-live="polite">
+            <strong>
+              {sales.isPlaceholderData
+                ? 'Updating sales…'
+                : sales.data
+                  ? `${sales.data.total.toLocaleString()} matching ${sales.data.total === 1 ? 'sale' : 'sales'}`
+                  : valid
+                    ? 'Loading matching sales…'
+                    : 'Invalid filter selection'}
+            </strong>
+            <small>Filters apply to everything below</small>
+          </span>
+          <div className="filter-chips">
+            {chips.map((chip) => (
+              <button
+                key={chip.key}
+                aria-label={`Remove ${chip.label}`}
+                onClick={() => set(chip.key, '')}
+              >
+                {chip.label}
+                <X size={13} />
+              </button>
             ))}
-          </select>
-          <select
-            className="filter-select"
-            aria-label="Filter by customer type"
-            value={type}
-            onChange={(e) => set('type_id', e.target.value)}
-          >
-            <option value="">All customer types</option>
-            {lookups.data?.types.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-          <select
-            className="filter-select"
-            aria-label="Filter by status"
-            value={status}
-            onChange={(e) => set('status', e.target.value)}
-          >
-            <option value="">All statuses</option>
-            {['overdue', 'pending', 'complete'].map((s) => (
-              <option key={s} value={s}>
-                {s[0].toUpperCase() + s.slice(1)}
-              </option>
-            ))}
-          </select>
-          {search.size > 0 && (
-            <Button variant="ghost" onClick={() => setSearch({})}>
-              Clear
+          </div>
+          {(chips.length > 0 || !valid) && (
+            <Button variant="ghost" size="sm" onClick={clearFilters}>
+              Clear filters
             </Button>
           )}
         </div>
-        {sales.error ? (
-          <ErrorState error={sales.error} retry={() => sales.refetch()} />
-        ) : (
-          <SalesTable
-            data={sales.data}
-            loading={sales.isFetching}
-            onPage={(p) => set('page', String(p))}
-            sort={search.get('sort') || ''}
-            onSort={(s) => {
-              setSearch((p) => {
-                p.set('sort', s);
-                p.set('direction', p.get('direction') === 'asc' ? 'desc' : 'asc');
-                p.delete('page');
-                return p;
-              });
-            }}
-            onPreview={setPreview}
-          />
-        )}
       </section>
-      {!salesOnly && alerts.data && (
-        <div className="alert-grid">
-          {['overdue', 'pending', 'complete'].map((kind) => (
-            <section className="panel" key={kind}>
-              <div className="section-heading !mb-2">
-                <h2 className="capitalize">
-                  {kind === 'pending'
-                    ? 'Due soon'
-                    : kind === 'complete'
-                      ? 'Recently completed'
-                      : 'Overdue alerts'}
-                </h2>
-                <Status value={kind} />
+      {lookups.error && <ErrorState error={lookups.error} retry={() => lookups.refetch()} />}
+      {!valid ? (
+        <ErrorState
+          error={
+            new Error(
+              'A dashboard filter is invalid. Clear filters above and choose a valid selection.',
+            )
+          }
+        />
+      ) : (
+        <>
+          {!salesOnly &&
+            (d.isPending ? (
+              <Loading />
+            ) : d.error && !d.data ? (
+              <ErrorState error={d.error} retry={() => d.refetch()} />
+            ) : (
+              d.data && (
+                <>
+                  <div className="dashboard-context">
+                    <span>Payments overview</span>
+                    <span>
+                      {new Date(d.dataUpdatedAt).toLocaleDateString('en-PK', {
+                        timeZone: 'Asia/Karachi',
+                        day: 'numeric',
+                        month: 'long',
+                        year: 'numeric',
+                      })}{' '}
+                      · {refreshing ? 'Updating…' : 'Updated'}
+                    </span>
+                  </div>
+                  {d.error && <ErrorState error={d.error} retry={() => d.refetch()} />}
+                  <section className="dashboard-summary" aria-label="Financial overview">
+                    {[
+                      {
+                        label: 'Outstanding property payments',
+                        amount: d.data.totals.balance,
+                        note: 'Still to collect',
+                        icon: Wallet,
+                        tone: 'primary',
+                      },
+                      {
+                        label: 'Property payments received',
+                        amount: d.data.totals.received,
+                        note: 'Allocated to the property price',
+                        icon: ArrowUpRight,
+                        tone: 'received',
+                      },
+                      {
+                        label: 'Overdue property payments',
+                        amount: d.data.totals.overdue_amount,
+                        note: 'Unpaid after the due date',
+                        icon: Clock3,
+                        tone: 'overdue',
+                      },
+                      {
+                        label: 'Outstanding fees',
+                        amount: d.data.totals.late_fees,
+                        note: 'Shown separately from property payments',
+                        icon: ReceiptText,
+                        tone: 'fees',
+                      },
+                    ].map(({ label, amount, note, icon: Icon, tone }) => (
+                      <article key={label} className={`payment-summary ${tone}`}>
+                        <div>
+                          <span>{label}</span>
+                          <Icon size={18} />
+                        </div>
+                        <strong>{money(amount)}</strong>
+                        <small>{note}</small>
+                      </article>
+                    ))}
+                  </section>
+                  <PrincipalPosition totals={d.data.totals} />
+                  <div className="ledger-statuses" aria-label="Filter by sale status">
+                    <span>{d.data.totals.sales} matching sales</span>
+                    {(['overdue', 'pending', 'complete'] as const).map((kind) => (
+                      <button
+                        key={kind}
+                        aria-pressed={status === kind}
+                        className={status === kind ? 'selected' : ''}
+                        onClick={() => set('status', status === kind ? '' : kind)}
+                      >
+                        <i className={`status-dot ${kind}`} />
+                        <strong>{d.data!.by_status[kind]?.count || 0}</strong>
+                        {statusLabels[kind]}
+                      </button>
+                    ))}
+                  </div>
+                  {insights.isPending && <Loading />}
+                  {insights.error && (
+                    <ErrorState error={insights.error} retry={() => insights.refetch()} />
+                  )}
+                  {insights.data && <RecoveryVisuals data={insights.data} />}
+                  {alerts.error && (
+                    <ErrorState error={alerts.error} retry={() => alerts.refetch()} />
+                  )}
+                  {alerts.data && (
+                    <section className="attention-register" aria-label="Recovery alerts">
+                      {(['overdue', 'pending', 'complete'] as const)
+                        .filter((kind) => alerts.data[kind].total > 0)
+                        .map((kind) => (
+                          <section key={kind}>
+                            <div className="section-heading !mb-2">
+                              <h2>
+                                {kind === 'pending'
+                                  ? 'Due soon'
+                                  : kind === 'complete'
+                                    ? 'Recently completed'
+                                    : 'Overdue alerts'}
+                              </h2>
+                              <Status value={kind} />
+                            </div>
+                            <p className="section-subtitle mb-2">
+                              {alerts.data[kind].total} alerts · Matching sales
+                            </p>
+                            {alerts.data[kind].items.slice(0, 3).map((alert, index) => (
+                              <button
+                                key={`${alert.sale_id}-${index}`}
+                                className="alert-item"
+                                onClick={() => setPreview(alert.sale_id)}
+                              >
+                                {alert.message}
+                                <small>
+                                  Shop {alert.shop_no} · {day(alert.due_date)}
+                                </small>
+                              </button>
+                            ))}
+                          </section>
+                        ))}
+                    </section>
+                  )}
+                  <details className="sales-distribution">
+                    <summary>Sales distribution by floor and customer type</summary>
+                    <div className="distribution-grid">
+                      <Breakdown
+                        title="Recovery by floor"
+                        rows={d.data.by_floor}
+                        label="floor"
+                        selected={floor}
+                        status={status}
+                        onClick={(row, kind) =>
+                          setFilters(
+                            kind
+                              ? { floor_id: String(row.floor_id), status: kind }
+                              : {
+                                  floor_id:
+                                    floor === String(row.floor_id) ? '' : String(row.floor_id),
+                                },
+                          )
+                        }
+                      />
+                      <Breakdown
+                        title="Customer mix"
+                        rows={d.data.by_type}
+                        label="type"
+                        selected={type}
+                        status={status}
+                        onClick={(row, kind) =>
+                          setFilters(
+                            kind
+                              ? { type_id: String(row.type_id), status: kind }
+                              : {
+                                  type_id: type === String(row.type_id) ? '' : String(row.type_id),
+                                },
+                          )
+                        }
+                      />
+                    </div>
+                  </details>
+                </>
+              )
+            ))}
+          <section className="sales-results">
+            <div className="section-heading">
+              <div>
+                <h2>{salesOnly ? 'All sales' : 'Matching sales'}</h2>
+                <p className="section-subtitle">
+                  One row per sale · Latest update{' '}
+                  {sales.dataUpdatedAt
+                    ? new Date(sales.dataUpdatedAt).toLocaleTimeString('en-PK', {
+                        timeZone: 'Asia/Karachi',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })
+                    : 'pending'}
+                </p>
               </div>
-              <p className="section-subtitle mb-2">
-                {alerts.data[kind].total} alerts · All permitted sales
-              </p>
-              {alerts.data[kind].items.length ? (
-                alerts.data[kind].items.slice(0, 3).map((a, i) => (
-                  <button
-                    key={`${a.sale_id}-${i}`}
-                    className="alert-item"
-                    onClick={() => setPreview(a.sale_id)}
-                  >
-                    {a.message}
-                    <small>
-                      Shop {a.shop_no} · {day(a.due_date)}
-                    </small>
-                  </button>
-                ))
-              ) : (
-                <p className="muted text-sm py-6">Nothing requiring attention.</p>
-              )}
-            </section>
-          ))}
-        </div>
+            </div>
+            {sales.error && <ErrorState error={sales.error} retry={() => sales.refetch()} />}
+            {sales.isPending ? (
+              <Loading />
+            ) : (
+              (!sales.error || sales.data) && (
+                <SalesTable
+                  empty={
+                    <Empty
+                      title={chips.length ? 'No matching sales' : 'No sales yet'}
+                      description={
+                        chips.length
+                          ? 'Try a different selection or clear the filters.'
+                          : 'Sales will appear here once they are created.'
+                      }
+                      action={
+                        chips.length ? (
+                          <Button variant="outline" onClick={clearFilters}>
+                            Reset selection
+                          </Button>
+                        ) : undefined
+                      }
+                    />
+                  }
+                  data={sales.data}
+                  loading={sales.isFetching}
+                  onPage={(page) =>
+                    setSearch((previous) => {
+                      const next = new URLSearchParams(previous);
+                      next.set('page', String(page));
+                      return next;
+                    })
+                  }
+                  sort={search.get('sort') || ''}
+                  onSort={(column) =>
+                    setSearch((previous) => {
+                      const next = new URLSearchParams(previous);
+                      next.set('sort', column);
+                      next.set(
+                        'direction',
+                        previous.get('sort') === column && previous.get('direction') === 'asc'
+                          ? 'desc'
+                          : 'asc',
+                      );
+                      next.delete('page');
+                      return next;
+                    })
+                  }
+                  onPreview={setPreview}
+                />
+              )
+            )}
+          </section>
+        </>
       )}
       <SalePreview id={preview} onClose={() => setPreview(null)} />
     </>

@@ -21,6 +21,8 @@ For initial local setup while SMTP is deferred, create the chosen account manual
 
 ## Hostinger
 
+Aero Assistant is optional and remains disabled until configured. Follow [Assistant setup](ASSISTANT.md) for Groq credentials, data controls and the additive usage-counter migration. Use one Node process for in-memory conversations, allow unbuffered same-origin SSE responses, and configure a proxy request timeout above the assistant's 60-second deadline. Test a streamed answer on the deployed origin before enabling AI for staff.
+
 Create a Node.js web application using the release ZIP from a successful CI build. Select Node.js 24 and the Express/Other framework preset. Install with `npm ci --omit=dev --ignore-scripts`; start with `npm start`. The release contains compiled API, contracts, frontend and the original brand assets. Serve the app through HTTPS on its single canonical domain. Configure `APP_URL` to that exact origin, environment secrets in Hostinger, and the verified reverse-proxy hop count. Never upload `.env` into a public web root.
 
 The compiled UI is served by Express with route fallback, so refreshing `/customers/123` and `/sales/123` works. Hostinger supplies `PORT`; no extra service or persistent worker is required. Check `/health`, `/ready`, login, an authorized record and a forbidden record after deployment. Keep the previous versioned artifact.

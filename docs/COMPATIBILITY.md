@@ -9,7 +9,7 @@ The original financial SQL in `db/01_schema.sql` and `db/02_procedures.sql` rema
 - Fees are allocated before installments, ordered by due date and sequence. Future installments can be paid; excess is unallocated advance.
 - Cheques affect balances only after clearance; reversal keeps allocation history and reverses balances.
 - Due-today obligations are pending. Grace delays fees, not overdue status. Cancelled sales leave the recovery views; cancellation does not calculate refunds.
-- Dashboard totals/charts respond to floor/type; status/search filter the sale list. Alerts retain their separate permitted-sale scope.
+- Dashboard totals, visuals, alerts and the sale list now share floor/type/status/search/officer/customer filtering. This is an approved presentation/query change. Financial routines and the installment-level meaning of alerts are preserved.
 
 ## Known financial defects deliberately retained
 

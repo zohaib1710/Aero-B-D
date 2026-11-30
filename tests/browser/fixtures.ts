@@ -275,8 +275,13 @@ export async function fixtures(
           { id: 5, name: 'Farah' },
         ],
       };
-    else if (path === '/recovery/dashboard') {
-      if (options.error)
+    else if (
+      path === '/recovery/insights' ||
+      path === '/recovery/dashboard' ||
+      path === '/recovery/alerts' ||
+      (path === '/sales' && method === 'GET')
+    ) {
+      if (options.error && path === '/recovery/dashboard')
         return route.fulfill({
           status: 503,
           json: {
@@ -287,86 +292,190 @@ export async function fixtures(
             },
           },
         });
-      data = {
-        totals: {
-          sales: 3,
-          sale_value: '26200000.00',
-          received: '13700000.00',
-          balance: '12500000.00',
-          overdue_amount: '337500.00',
-          pending_amount: '12162500.00',
-          late_fees: '19125.00',
-        },
-        by_status: {
-          overdue: { count: 1, amount: '337500.00' },
-          pending: { count: 1, amount: '9450000.00' },
-          complete: { count: 1, amount: '11200000.00' },
-        },
-        by_floor: [
-          { floor: 'Basement', floor_id: 1, overdue: 1, pending: 0, complete: 0 },
-          { floor: 'Ground', floor_id: 2, overdue: 0, pending: 1, complete: 0 },
-          { floor: '1st Floor', floor_id: 3, overdue: 0, pending: 0, complete: 1 },
-        ],
-        by_type: [
-          { type: 'Individual', type_id: 1, overdue: 1, pending: 0, complete: 0 },
-          { type: 'Corporate', type_id: 2, overdue: 0, pending: 1, complete: 0 },
-          { type: 'Investor', type_id: 3, overdue: 0, pending: 0, complete: 1 },
-        ],
-      };
-    } else if (path === '/recovery/alerts')
-      data = {
-        overdue: {
-          total: 1,
-          items: [
-            {
-              sale_id: 1,
-              customer: 'Ahmed Traders',
-              shop_no: 'B-01',
-              due_date: '2026-10-01',
-              message: 'Ahmed Traders (B-01): PKR 337,500 overdue by 59 days',
-              severity: 'medium',
-            },
-          ],
-        },
-        pending: {
-          total: 1,
-          items: [
-            {
-              sale_id: 2,
-              customer: 'Bilal Electronics',
-              shop_no: 'G-02',
-              due_date: '2026-12-05',
-              message: 'Bilal Electronics (G-02): PKR 787,500 due soon',
-              severity: 'low',
-            },
-          ],
-        },
-        complete: {
-          total: 1,
-          items: [
-            {
-              sale_id: 3,
-              customer: 'City Mobiles',
-              shop_no: '1-03',
-              due_date: '2026-11-25',
-              message: 'City Mobiles (1-03): fully paid, PKR 11,200,000 recovered',
-              severity: 'low',
-            },
-          ],
-        },
-      };
-    else if (path === '/sales' && method === 'GET') {
-      let items = [...sales];
-      for (const key of ['status', 'floor_id', 'type_id', 'customer_id']) {
-        const value = url.searchParams.get(key);
-        if (value) items = items.filter((s) => String(s[key as keyof typeof s]) === value);
-      }
-      const q = url.searchParams.get('q');
-      if (q)
-        items = items.filter(
-          (s) => s.customer.toLowerCase().includes(q.toLowerCase()) || s.shop_no.includes(q),
+      const items = sales.filter((sale) => {
+        if (options.officer && sale.officer_id !== 4) return false;
+        for (const key of ['status', 'floor_id', 'type_id', 'customer_id', 'officer_id']) {
+          const value = url.searchParams.get(key);
+          if (key === 'officer_id' && options.officer) continue;
+          if (value && String(sale[key as keyof typeof sale]) !== value) return false;
+        }
+        const term = (url.searchParams.get('q') || '').toLowerCase();
+        return (
+          !term ||
+          [sale.customer, sale.shop_no, sale.phone].some((value) =>
+            value?.toLowerCase().includes(term),
+          )
         );
-      data = paged(items);
+      });
+      const sum = (field: keyof (typeof sales)[number]) =>
+        items.reduce((total, sale) => total + Number(sale[field]), 0).toFixed(2);
+      if (path === '/sales') {
+        const sorted = [...items];
+        const sort = url.searchParams.get('sort');
+        if (sort)
+          sorted.sort((a, b) => {
+            const field = sort as keyof typeof a;
+            const order =
+              sort === 'balance' || sort === 'net_price'
+                ? Number(a[field]) - Number(b[field])
+                : String(a[field] ?? '').localeCompare(String(b[field] ?? ''));
+            return (
+              (url.searchParams.get('direction') === 'desc' ? -order : order) ||
+              a.sale_id - b.sale_id
+            );
+          });
+        const pageNumber = Number(url.searchParams.get('page') || 1),
+          pageSize = Number(url.searchParams.get('pageSize') || 25);
+        data = {
+          items: sorted.slice((pageNumber - 1) * pageSize, pageNumber * pageSize),
+          total: items.length,
+          page: pageNumber,
+          pageSize,
+        };
+      } else if (path === '/recovery/dashboard') {
+        const group = (key: 'floor' | 'type') =>
+          Object.values(
+            items.reduce<
+              Record<
+                string,
+                {
+                  floor?: string;
+                  type?: string;
+                  floor_id?: number;
+                  type_id?: number;
+                  overdue: number;
+                  pending: number;
+                  complete: number;
+                }
+              >
+            >((groups, sale) => {
+              const id = key === 'floor' ? sale.floor_id : sale.type_id;
+              groups[id] ??= {
+                [key]: key === 'floor' ? sale.floor : sale.customer_type,
+                [key + '_id']: id,
+                overdue: 0,
+                pending: 0,
+                complete: 0,
+              };
+              groups[id][sale.status as 'overdue' | 'pending' | 'complete']++;
+              return groups;
+            }, {}),
+          );
+        data = {
+          totals: {
+            sales: items.length,
+            sale_value: sum('net_price'),
+            received: sum('received'),
+            balance: sum('balance'),
+            overdue_amount: sum('overdue_amount'),
+            pending_amount: sum('pending_amount'),
+            late_fees: sum('fee_due'),
+          },
+          by_status: Object.fromEntries(
+            ['overdue', 'pending', 'complete'].map((kind) => [
+              kind,
+              {
+                count: items.filter((sale) => sale.status === kind).length,
+                amount: items
+                  .filter((sale) => sale.status === kind)
+                  .reduce(
+                    (total, sale) =>
+                      total +
+                      Number(
+                        kind === 'complete'
+                          ? sale.net_price
+                          : kind === 'overdue'
+                            ? sale.overdue_amount
+                            : sale.pending_amount,
+                      ),
+                    0,
+                  )
+                  .toFixed(2),
+              },
+            ]),
+          ),
+          by_floor: group('floor'),
+          by_type: group('type'),
+        };
+      } else if (path === '/recovery/insights') {
+        const selected = new Set(items.map((sale) => sale.sale_id));
+        const monthly: Record<number, number[]> = {
+          1: [0, 450000, 1000000, 0, 0, 0],
+          2: [0, 0, 0, 0, 0, 1050000],
+          3: [0, 0, 0, 3000000, 4000000, 4200000],
+        };
+        data = {
+          as_of: '2026-11-29',
+          ageing: ['1–30 days', '31–60 days', '61–90 days', '91+ days'].map((label, index) => ({
+            label,
+            amount: selected.has(1) && index === 1 ? '337500.00' : '0.00',
+            installments: selected.has(1) && index === 1 ? 1 : 0,
+          })),
+          collections: [
+            '2026-06-01',
+            '2026-07-01',
+            '2026-08-01',
+            '2026-09-01',
+            '2026-10-01',
+            '2026-11-01',
+          ].map((month, index) => ({
+            month,
+            amount: items
+              .reduce((total, sale) => total + monthly[sale.sale_id][index], 0)
+              .toFixed(2),
+          })),
+          upcoming: [
+            '2026-11-29',
+            '2026-12-06',
+            '2026-12-13',
+            '2026-12-20',
+            '2026-12-27',
+            '2027-01-03',
+            '2027-01-10',
+            '2027-01-17',
+          ].map((starts_on, index) => {
+            const amount =
+              selected.has(2) && (index === 0 || index === 4)
+                ? 787500
+                : selected.has(1) && (index === 2 || index === 6)
+                  ? 337500
+                  : 0;
+            return {
+              starts_on,
+              ends_on: new Date(new Date(starts_on + 'T00:00:00Z').valueOf() + 6 * 86400000)
+                .toISOString()
+                .slice(0, 10),
+              amount: amount.toFixed(2),
+              installments: amount ? 1 : 0,
+            };
+          }),
+        };
+      } else {
+        data = Object.fromEntries(
+          ['overdue', 'pending', 'complete'].map((kind) => {
+            const matching = items.filter((sale) => sale.status === kind);
+            return [
+              kind,
+              {
+                total: matching.length,
+                items: matching.map((sale) => ({
+                  sale_id: sale.sale_id,
+                  customer: sale.customer,
+                  shop_no: sale.shop_no,
+                  due_date: sale.next_due || sale.completed_on,
+                  severity: kind === 'overdue' ? 'medium' : 'low',
+                  message:
+                    kind === 'overdue'
+                      ? `${sale.customer} (${sale.shop_no}): PKR 337,500 overdue by 59 days`
+                      : kind === 'pending'
+                        ? `${sale.customer} (${sale.shop_no}): PKR 787,500 due soon`
+                        : `${sale.customer} (${sale.shop_no}): principal paid`,
+                })),
+              },
+            ];
+          }),
+        );
+      }
     } else if (path === '/sales/preview')
       data = {
         list_price: '4500000.00',

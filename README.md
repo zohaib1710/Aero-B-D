@@ -38,4 +38,6 @@ See [Implementation and launch status](docs/IMPLEMENTATION-STATUS.md), [Deployme
 
 Jobs and email default to disabled. Real source data must be migrated and reconciled before enabling production writes; email additionally requires verified Hostinger SMTP. Do not run database reset/seed or archived tests against real data.
 
+The dashboard includes a compact financial summary, principal-position visual, monthly principal collections, overdue ageing and an eight-week payment schedule, in light and dark themes. **Ask Aero** is a permission-aware, read-only Groq assistant and defaults to disabled. See [Assistant setup and behavior](docs/ASSISTANT.md) for the server-only key, usage limits, session-only chats and verification steps.
+
 Business information and original logo are sourced from https://aerogroupintl.com/. This app uses PKR and Asia/Karachi business dates. SMS and WhatsApp are clearly labelled simulations.

@@ -34,6 +34,7 @@ import {
 import { useSession } from '@/lib/session';
 import { api, clearCsrf } from '@/lib/api';
 import { toast } from 'sonner';
+import { Assistant } from './assistant';
 export function ThemeSwitch() {
   const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'));
   return (
@@ -195,6 +196,7 @@ export function Layout() {
             <span className="capitalize text-foreground font-medium">{section}</span>
           </div>
           <div className="topbar-tools">
+            <Assistant />
             <span className="inline-stat desktop-only">
               <ShieldCheck size={13} className="inline mr-1" />
               Staff access

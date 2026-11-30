@@ -179,10 +179,12 @@ export function useList() {
   return { search, page, pageSize, q: search.get('q') || '', change, sortBy };
 }
 export function SearchBox({
+  id,
   value,
   onChange,
   placeholder = 'Search records…',
 }: {
+  id?: string;
   value: string;
   onChange: (s: string) => void;
   placeholder?: string;
@@ -199,7 +201,8 @@ export function SearchBox({
     <div className="searchbox">
       <Search size={17} />
       <Input
-        aria-label={placeholder}
+        id={id}
+        aria-label={id ? undefined : placeholder}
         placeholder={placeholder}
         value={input}
         onChange={(e) => setInput(e.target.value)}

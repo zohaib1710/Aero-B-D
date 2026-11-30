@@ -13,6 +13,7 @@ import payments from './modules/payments/router.js';
 import setup from './modules/setup/router.js';
 import admin from './modules/admin/router.js';
 import recovery from './modules/recovery/router.js';
+import assistant from './modules/assistant/router.js';
 import { runNightly, dispatch } from './modules/recovery/jobs.js';
 export const app = express();
 app.disable('x-powered-by');
@@ -79,7 +80,18 @@ app.post(
   }),
 );
 app.use('/api/v1/auth', auth);
-app.use('/api/v1', authenticate, csrf, customers, sales, payments, setup, admin, recovery);
+app.use(
+  '/api/v1',
+  authenticate,
+  csrf,
+  customers,
+  sales,
+  payments,
+  setup,
+  admin,
+  recovery,
+  assistant,
+);
 app.use('/api', (_req, _res, next) =>
   next(new HttpError(404, 'NOT_FOUND', 'API endpoint not found')),
 );

@@ -1,5 +1,7 @@
 # HTTP API contract
 
+The additive assistant interfaces and streamed event contracts are documented in [Aero Assistant](ASSISTANT.md#interfaces). They reuse session authentication and CSRF protection; existing business endpoints retain their contracts.
+
 All business endpoints use `/api/v1`. The typed validation schemas and response interfaces live in `@aero-group/contracts`. Money is a decimal string; counts and numeric record IDs are numbers. Dates are `YYYY-MM-DD` business dates; timestamps retain their timezone/instant.
 
 Collections return `{items,total,page,pageSize}`. Supported page sizes are 1–100, default 25. `page` starts at 1. Search is `q`; sale filters are `status`, `floor_id`, `type_id`, `officer_id` and `customer_id`. The server validates sorting against a whitelist; user input never becomes a SQL identifier. Officers cannot override their own scope with an officer filter.
@@ -35,5 +37,7 @@ Errors return `{error:{code,message,details?,requestId}}`. Validation details co
 `POST /receipts` requires a UUID `Idempotency-Key`. Retrying the identical payment with the same key returns its original result; changing its body or actor conflicts. The UI keeps the key when retrying an unchanged submission.
 
 The initial sale detail includes its schedule and first history pages; subsequent history pages use dedicated endpoints. Cancelled sales leave the recovery view, matching version 1. Customer financial summaries describe active/completed sales; historical receipts can also include cancelled permitted sales.
+
+`GET /recovery/insights` supplies the dashboard's financial graphs. Dashboard totals, insights, alerts and the sales list share the same floor/type/status/search/officer/customer filters; an officer's identity always overrides a supplied officer filter. Every filter applies to the complete dashboard. Status selects sales by their current recovery status, including their historical principal allocations; alerts retain their installment-level meaning within those matching sales. Pagination and sorting affect the table only. The response has an `as_of` Karachi business date, four `ageing` bands (1–30, 31–60, 61–90 and 91+ days), eight `upcoming` seven-day periods from that date, and six monthly `collections` periods including the current month. Amounts are decimal strings; unpaid installment counts are integers. Ageing reconciles with existing overdue principal. Collections sum principal receipt allocations by receipt date, excluding fees, unallocated advances, bounced/reversed and future-dated receipts. All graphs use the currently permitted active/completed portfolio, excluding cancelled sales. Empty periods contain zero amounts. The endpoint reads existing records and requires no database migration.
 
 Internal job endpoints `/internal/nightly` and `/internal/dispatch` require a separate 32+ character Bearer job secret and are not browser/session endpoints. They do not accept arbitrary SQL or financial dates. `/health` checks the process; `/ready` also checks the application database schema. Job execution and email are off by default.

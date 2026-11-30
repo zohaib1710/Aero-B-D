@@ -10,7 +10,7 @@ export class ApiError extends Error {
   }
 }
 let csrfRequest: Promise<string> | undefined;
-async function csrf() {
+export async function csrf() {
   csrfRequest ??= fetch('/api/v1/auth/csrf', { credentials: 'same-origin' })
     .then(async (r) => {
       if (!r.ok) throw new Error('Could not initialize a secure session');

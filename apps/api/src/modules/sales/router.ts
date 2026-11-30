@@ -1,18 +1,17 @@
 import { Router } from 'express';
-import { z } from 'zod';
-import { id, pagination, reasonSchema, followupSchema } from '@aero-group/contracts';
+import {
+  id,
+  pagination,
+  reasonSchema,
+  followupSchema,
+  saleFilterSchema,
+} from '@aero-group/contracts';
 import { endpoint, requireRoles } from '../../http.js';
 import { query, financialLock } from '../../db.js';
 import * as repository from './repository.js';
 import * as service from './service.js';
 const router = Router();
-export const salesFilters = z.object({
-  status: z.enum(['pending', 'overdue', 'complete']).optional(),
-  floor_id: id.optional(),
-  type_id: id.optional(),
-  officer_id: id.optional(),
-  customer_id: id.optional(),
-});
+export const salesFilters = saleFilterSchema;
 router.get(
   '/sales',
   endpoint((req) =>

@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import type { ReactNode } from 'react';
 import { Eye } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DataTable, Money, Status } from './shared';
@@ -11,6 +12,7 @@ export function SalesTable({
   onSort,
   onPreview,
   sort,
+  empty,
 }: {
   data?: Page<Sale>;
   loading?: boolean;
@@ -18,6 +20,7 @@ export function SalesTable({
   onSort?: (id: string) => void;
   onPreview?: (id: number) => void;
   sort?: string;
+  empty?: ReactNode;
 }) {
   return (
     <DataTable
@@ -26,6 +29,7 @@ export function SalesTable({
       onPage={onPage}
       onSort={onSort}
       sort={sort}
+      empty={empty}
       columns={[
         {
           accessorKey: 'customer',

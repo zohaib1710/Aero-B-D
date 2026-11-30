@@ -7,6 +7,7 @@ import type { Staff } from '@aero-group/contracts';
 import { config, production } from './config.js';
 import { query } from './db.js';
 import { handler, HttpError } from './http.js';
+import { clearStaffConversations } from './modules/assistant/service.js';
 const options = {
   auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
 };
@@ -192,6 +193,13 @@ router.post(
     const access = req.cookies?.aero_access;
     if (access) {
       try {
+        const result = await authClient().auth.getUser(access);
+        if (result.data.user) {
+          const staff = (
+            await query('SELECT id FROM app.users WHERE auth_user_id=$1', [result.data.user.id])
+          ).rows[0];
+          if (staff) clearStaffConversations(staff.id);
+        }
         await adminClient().auth.admin.signOut(access, 'local');
       } catch {
         /* Cookie clearing must work even during an Auth outage. */

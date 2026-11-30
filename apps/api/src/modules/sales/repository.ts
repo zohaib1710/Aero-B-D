@@ -1,6 +1,7 @@
 import type { Pagination, Staff, Sale } from '@aero-group/contracts';
 import { query } from '../../db.js';
 import { HttpError } from '../../http.js';
+import { saleScope } from './scope.js';
 export async function assertAccess(staff: Staff, id: number) {
   const s = (await query('SELECT officer_id,status,customer_id FROM sales WHERE id=$1', [id]))
     .rows[0];
@@ -10,15 +11,7 @@ export async function assertAccess(staff: Staff, id: number) {
   return s;
 }
 export async function saleList(p: Pagination, filters: Record<string, unknown>, staff: Staff) {
-  const args = [
-    filters.status || null,
-    filters.floor_id || null,
-    filters.type_id || null,
-    staff.role === 'officer' ? staff.id : filters.officer_id || null,
-    p.q ? `%${p.q}%` : null,
-    filters.customer_id || null,
-  ];
-  const where = `($1::text IS NULL OR status=$1) AND ($2::int IS NULL OR floor_id=$2) AND ($3::int IS NULL OR type_id=$3) AND ($4::int IS NULL OR officer_id=$4) AND ($5::text IS NULL OR customer ILIKE $5 OR shop_no ILIKE $5 OR phone ILIKE $5) AND ($6::int IS NULL OR customer_id=$6)`;
+  const { args, where } = saleScope(staff, { ...filters, q: p.q });
   const sort = (
     {
       customer: 'customer',

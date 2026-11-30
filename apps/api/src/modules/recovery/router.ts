@@ -1,48 +1,27 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { id, pagination } from '@aero-group/contracts';
+import { id, pagination, saleFilterSchema } from '@aero-group/contracts';
 import { endpoint, handler, requireRoles, HttpError } from '../../http.js';
 import { query } from '../../db.js';
-import { salesFilters } from '../sales/router.js';
 import { runNightly, dispatch } from './jobs.js';
 import { reminderPreview } from './service.js';
+import { recoveryInsights } from './insights.js';
+import { dashboard, recoveryAlerts } from './dashboard.js';
 const router = Router();
 router.get(
-  '/recovery/dashboard',
-  endpoint(async (req) => {
-    const f = salesFilters.parse(req.query);
-    return (
-      await query('SELECT api_dashboard($1,$2,$3) d', [
-        f.floor_id || null,
-        f.type_id || null,
-        req.staff.role === 'officer' ? req.staff.id : f.officer_id || null,
-      ])
-    ).rows[0].d;
+  '/recovery/insights',
+  endpoint((req) => {
+    const f = saleFilterSchema.parse(req.query);
+    return recoveryInsights(req.staff, f.floor_id, f.type_id, f.officer_id, f);
   }),
 );
 router.get(
+  '/recovery/dashboard',
+  endpoint((req) => dashboard(req.staff, saleFilterSchema.parse(req.query))),
+);
+router.get(
   '/recovery/alerts',
-  endpoint(async (req) => {
-    const officer = req.staff.role === 'officer' ? req.staff.id : null;
-    const rows = (
-      await query(
-        'SELECT a.* FROM v_alerts a JOIN sales s ON s.id=a.sale_id WHERE ($1::int IS NULL OR s.officer_id=$1) ORDER BY a.days_late DESC,a.due_date,a.sale_id',
-        [officer],
-      )
-    ).rows;
-    return Object.fromEntries(
-      ['overdue', 'pending', 'complete'].map((kind) => {
-        const items = rows.filter((r) => r.kind === kind);
-        return [
-          kind,
-          {
-            total: items.length,
-            items: items.slice(0, 8).map((r) => ({ ...r, amount: String(r.amount) })),
-          },
-        ];
-      }),
-    );
-  }),
+  endpoint((req) => recoveryAlerts(req.staff, saleFilterSchema.parse(req.query))),
 );
 router.post(
   '/sales/:id/remind',

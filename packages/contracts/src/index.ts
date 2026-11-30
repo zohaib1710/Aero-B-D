@@ -1,4 +1,5 @@
 import { z } from 'zod';
+export * from './assistant.js';
 
 export const roles = ['admin', 'manager', 'accounts', 'officer'] as const;
 export type Role = (typeof roles)[number];
@@ -47,6 +48,15 @@ export const pagination = z.object({
   direction: z.enum(['asc', 'desc']).default('asc'),
 });
 export type Pagination = z.infer<typeof pagination>;
+export const saleFilterSchema = z.object({
+  status: z.enum(['pending', 'overdue', 'complete']).optional(),
+  floor_id: id.optional(),
+  type_id: id.optional(),
+  officer_id: id.optional(),
+  customer_id: id.optional(),
+  q: z.string().max(150).optional(),
+});
+export type SaleFilters = z.infer<typeof saleFilterSchema>;
 export type Page<T> = { items: T[]; total: number; page: number; pageSize: number };
 export const customerSchema = z.object({
   name: z.string().trim().min(2).max(160),
@@ -216,6 +226,12 @@ export interface Dashboard {
     overdue: number;
   }[];
   by_type: { type: string; type_id: number; complete: number; pending: number; overdue: number }[];
+}
+export interface RecoveryInsights {
+  as_of: string;
+  ageing: { label: string; amount: string; installments: number }[];
+  upcoming: { starts_on: string; ends_on: string; amount: string; installments: number }[];
+  collections: { month: string; amount: string }[];
 }
 export interface Schedule {
   installment_id: number;

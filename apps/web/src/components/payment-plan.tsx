@@ -1,3 +1,5 @@
+import { NativeSelect } from '@/components/ui/native-select';
+import { Input } from '@/components/ui/input';
 import { DataTable, Money } from './shared';
 import { type SimplePlan, type ScheduleLine } from '@aero-group/contracts';
 import { day } from '@/lib/utils';
@@ -17,7 +19,7 @@ export function SimplePlanFields({
       <div className="form-grid">
         <label className="field">
           <span>Period in months</span>
-          <input
+          <Input
             type="number"
             min="1"
             max="240"
@@ -30,7 +32,7 @@ export function SimplePlanFields({
         </label>
         <label className="field">
           <span>Larger installments</span>
-          <select
+          <NativeSelect
             value={value.larger_installments}
             disabled={disabled}
             onChange={(e) =>
@@ -43,7 +45,7 @@ export function SimplePlanFields({
             <option value="none">None</option>
             <option value="quarterly">Quarterly</option>
             <option value="semiannual">Semiannual</option>
-          </select>
+          </NativeSelect>
         </label>
       </div>
       <p className="muted text-sm">

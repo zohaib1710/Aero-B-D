@@ -1,3 +1,5 @@
+import { NativeSelect } from '@/components/ui/native-select';
+import { Input } from '@/components/ui/input';
 import { useRef, useState } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -129,6 +131,7 @@ export default function FlexibleSale() {
         <section className="panel space-y-5">
           <h2>Customer and property</h2>
           <SearchBox
+            label="Search customers"
             value={term}
             onChange={setTerm}
             placeholder="Find customer by name, CNIC or phone…"
@@ -136,7 +139,7 @@ export default function FlexibleSale() {
           {customers.error && <ErrorState error={customers.error} />}
           <label className="field">
             <span>Customer</span>
-            <select
+            <NativeSelect
               aria-label="Customer"
               value={customer}
               required
@@ -148,14 +151,14 @@ export default function FlexibleSale() {
                   {c.name} · {c.customer_type}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
-          <Link className="record-link inline-block" to="/customers">
+          <Link className="secondary-link" to="/customers">
             Manage customers
           </Link>
           <label className="field">
             <span>Shop floor</span>
-            <select
+            <NativeSelect
               aria-label="Shop floor"
               value={floor}
               onChange={(e) => {
@@ -170,13 +173,18 @@ export default function FlexibleSale() {
                   {f.name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
-          <SearchBox value={shopTerm} onChange={setShopTerm} placeholder="Find available shop…" />
+          <SearchBox
+            label="Search shops"
+            value={shopTerm}
+            onChange={setShopTerm}
+            placeholder="Find available shop…"
+          />
           {shops.error && <ErrorState error={shops.error} />}
           <label className="field">
             <span>Available shop</span>
-            <select
+            <NativeSelect
               aria-label="Available shop"
               required
               value={shop}
@@ -191,14 +199,14 @@ export default function FlexibleSale() {
                   {s.shop_no} · {s.floor}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           {user?.role !== 'officer' && (
             <details className="assignment-settings">
               <summary>Sales officer assignment</summary>
               <label className="field">
                 <span>Sales officer</span>
-                <select
+                <NativeSelect
                   aria-label="Sales officer"
                   value={officer}
                   onChange={(e) => setOfficer(e.target.value)}
@@ -209,14 +217,14 @@ export default function FlexibleSale() {
                       {o.name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
             </details>
           )}
           <h2>Booking and payment plan</h2>
           <label className="field">
             <span>Booking amount (PKR)</span>
-            <input
+            <Input
               aria-label="Booking amount (PKR)"
               aria-describedby="booking-help"
               type="number"
@@ -232,7 +240,7 @@ export default function FlexibleSale() {
           </label>
           <label className="field">
             <span>Discount (%)</span>
-            <input
+            <Input
               type="number"
               min="0"
               max="99.99"
@@ -275,7 +283,7 @@ export default function FlexibleSale() {
           />
           <label className="field">
             <span>Payment method</span>
-            <select
+            <NativeSelect
               aria-label="Payment method"
               value={method}
               onChange={(e) => {
@@ -292,12 +300,12 @@ export default function FlexibleSale() {
                       : m[0].toUpperCase() + m.slice(1)}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           {method !== 'cash' && (
             <label className="field">
               <span>{method === 'mom' ? 'MoM reference' : 'Payment / cheque reference'}</span>
-              <input
+              <Input
                 value={reference}
                 required={['cheque', 'mom'].includes(method)}
                 maxLength={100}

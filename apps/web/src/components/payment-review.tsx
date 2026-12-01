@@ -1,3 +1,5 @@
+import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@/components/ui/input';
 import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from './ui/button';
@@ -55,7 +57,7 @@ export function PaymentActions({ receipt: r }: { receipt: Record<string, unknown
     setOperation(op);
   };
   return (
-    <div className="row-actions flex-wrap">
+    <div className="row-actions payment-actions">
       <PdfActions kind="receipt" filters={{ receipt_id: r.id }} compact />
       {!r.is_reversed && cashier && pending && (
         <>
@@ -93,7 +95,7 @@ export function PaymentActions({ receipt: r }: { receipt: Record<string, unknown
           {operation !== 'confirm' && (
             <label className="field">
               <span>Reason</span>
-              <textarea
+              <Textarea
                 value={reason}
                 maxLength={1000}
                 onChange={(e) => setReason(e.target.value)}
@@ -135,7 +137,7 @@ export function PaymentActions({ receipt: r }: { receipt: Record<string, unknown
               <div className="grid gap-3 mt-3 sm:grid-cols-2">
                 <label className="field">
                   <span>New future due date</span>
-                  <input
+                  <Input
                     type="date"
                     value={date}
                     onChange={(e) => {
@@ -147,7 +149,7 @@ export function PaymentActions({ receipt: r }: { receipt: Record<string, unknown
                 </label>
                 <label className="field">
                   <span>Principal to restore (PKR)</span>
-                  <input
+                  <Input
                     type="number"
                     step="0.01"
                     value={restore}

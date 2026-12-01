@@ -43,9 +43,15 @@
   --chart-3: #27835b;
   --chart-4: #c3464b;
   --radius: 10px;
+  --control-height: 40px;
+  --control-radius: 8px;
+  --control-font-size: 0.875rem;
+  --field-label-size: 0.75rem;
+  --field-error: #bb3246;
   color-scheme: light;
 }
 .dark {
+  --field-error: #ff9ca7;
   --primary-foreground: #092337;
   --background: #101b25;
   --foreground: #e5edf3;
@@ -421,39 +427,100 @@
 }
 .filterbar {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 12px;
   flex-wrap: wrap;
   margin-bottom: 16px;
 }
+/* Field appearance is shared by filters, forms, and action dialogs. */
+.search-field {
+  flex: 1 1 240px;
+  min-width: 0;
+  width: 100%;
+  max-width: 360px;
+}
 .searchbox {
   position: relative;
-  flex: 1;
-  min-width: 200px;
-  max-width: 360px;
+  min-width: 0;
+  width: 100%;
 }
 .searchbox svg {
   position: absolute;
   left: 12px;
-  top: 12px;
+  top: 50%;
+  transform: translateY(-50%);
   color: var(--muted);
+  pointer-events: none;
 }
-.searchbox input {
+.searchbox .form-control {
   padding-left: 38px;
-  background: var(--card);
 }
-.filter-select {
+.form-control {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: var(--control-height);
+  padding: 8px 12px;
   border: 1px solid var(--border);
-  border-radius: 8px;
-  min-height: 40px;
-  padding: 8px 30px 8px 12px;
-  background: var(--card);
-  font-size: 0.875rem;
-  max-width: 100%;
+  border-radius: var(--control-radius);
+  background-color: var(--card);
+  color: var(--foreground);
+  font-size: var(--control-font-size);
+  font-weight: 400;
+  line-height: 1.5;
+}
+.form-control::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.form-control:hover:not(:disabled):not([readonly]) {
+  border-color: color-mix(in srgb, var(--muted) 60%, var(--border));
+}
+.form-control:focus-visible {
+  border-color: var(--primary);
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.form-control:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.form-control[readonly] {
+  background-color: var(--secondary);
+}
+.form-control[aria-invalid='true'] {
+  border-color: var(--field-error);
+}
+.form-control[aria-invalid='true']:focus-visible {
+  outline-color: var(--field-error);
+}
+.form-select {
   appearance: none;
+  padding-right: 34px;
+  text-overflow: ellipsis;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23758a9a' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 10px center;
+}
+.form-select option {
+  background-color: var(--card);
+  color: var(--foreground);
+}
+.form-textarea {
+  height: auto;
+  min-height: 96px;
+  resize: vertical;
+}
+@media (forced-colors: active) {
+  .form-select {
+    appearance: auto;
+    background-image: none;
+  }
+}
+@media (max-width: 767px) {
+  :root {
+    --control-font-size: 1rem;
+  }
 }
 .data-panel {
   border: 1px solid var(--border);
@@ -712,34 +779,24 @@ th.align-money .sort-button {
 .field {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   gap: 7px;
-  font-size: 0.875rem;
-  font-weight: 500;
+  font-size: var(--field-label-size);
+  font-weight: 600;
 }
 .field small {
   font-size: 0.75rem;
   font-weight: 400;
   color: var(--muted);
 }
-.field > input:not([type='checkbox']),
-.field > select,
-.field > textarea {
-  min-height: 40px;
-  width: 100%;
-  padding: 9px 11px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--card);
-  color: var(--foreground);
-  font-size: 0.875rem;
-  font-weight: 400;
-}
-.field > input[readonly] {
-  background: var(--secondary);
+.field:has(> .form-control:required) > label::after,
+.field:has(> .form-control:required) > span:first-child::after {
+  content: ' *' / '';
+  color: var(--muted);
 }
 .field-error {
   font-size: 0.8125rem;
-  color: #bb3246;
+  color: var(--field-error);
   font-weight: 400;
 }
 .form-grid {
@@ -759,14 +816,14 @@ th.align-money .sort-button {
   padding-top: 20px;
   border-top: 1px solid var(--border);
 }
-.form-grid input {
-  font-size: 0.875rem;
-}
 .split-form {
   display: grid;
   grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
   gap: 24px;
   align-items: start;
+}
+.split-form .search-field {
+  max-width: none;
 }
 .preview-panel {
   position: sticky;
@@ -1078,13 +1135,9 @@ th.align-money .sort-button {
   .form-grid {
     grid-template-columns: 1fr;
   }
-  .searchbox {
+  .search-field {
     max-width: 100%;
     flex-basis: 100%;
-  }
-  .filterbar .filter-select {
-    flex: 1;
-    min-width: 130px;
   }
   .topbar-location {
     font-size: 0.8125rem;
@@ -1608,6 +1661,10 @@ tbody tr:hover {
   border-color: var(--primary);
 }
 .assistant-input textarea {
+  border: 0;
+  border-radius: 0;
+  min-height: 0;
+  box-shadow: none;
   resize: none;
   width: 100%;
   min-width: 0;
@@ -1732,5 +1789,31 @@ tbody tr:hover {
   }
   .assistant-composer {
     padding: 14px 20px 18px;
+  }
+}
+
+.filterbar > .field:not(.search-field) {
+  flex: 0 1 240px;
+  min-width: 0;
+}
+.secondary-link {
+  display: inline-block;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--primary);
+  text-underline-offset: 3px;
+}
+.secondary-link:hover {
+  text-decoration: underline;
+}
+.payment-actions {
+  justify-content: flex-start;
+  min-width: 180px;
+}
+@media (max-width: 600px) {
+  .filterbar > .field,
+  .filterbar > .field:not(.search-field) {
+    flex: 1 1 100%;
+    max-width: none;
   }
 }

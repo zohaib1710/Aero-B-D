@@ -1,3 +1,4 @@
+import { NativeSelect } from '@/components/ui/native-select';
 import { FloorSalesSummary } from '@/components/floor-sales';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -502,21 +503,23 @@ function Reminders() {
           onChange={(v) => list.change('q', v)}
           placeholder="Find customer reminders…"
         />
-        <select
-          aria-label="Reminder status"
-          className="filter-select"
-          value={list.search.get('status') || ''}
-          onChange={(e) => list.change('status', e.target.value)}
-        >
-          <option value="">All statuses</option>
-          {['queued', 'processing', 'sent', 'failed', 'skipped', 'simulated', 'uncertain'].map(
-            (v) => (
-              <option key={v} value={v}>
-                {v}
-              </option>
-            ),
-          )}
-        </select>
+        <label className="field">
+          <span>Reminder status</span>
+          <NativeSelect
+            aria-label="Reminder status"
+            value={list.search.get('status') || ''}
+            onChange={(e) => list.change('status', e.target.value)}
+          >
+            <option value="">All statuses</option>
+            {['queued', 'processing', 'sent', 'failed', 'skipped', 'simulated', 'uncertain'].map(
+              (v) => (
+                <option key={v} value={v}>
+                  {v}
+                </option>
+              ),
+            )}
+          </NativeSelect>
+        </label>
       </div>
       {q.error ? (
         <ErrorState error={q.error} />

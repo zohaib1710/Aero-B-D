@@ -1,3 +1,4 @@
+import { Textarea } from '@/components/ui/textarea';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -438,7 +439,7 @@ export function Assistant() {
               Ask Aero a question
             </label>
             <div className="assistant-input">
-              <textarea
+              <Textarea
                 id="assistant-question"
                 ref={input}
                 value={text}

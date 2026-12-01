@@ -1,3 +1,4 @@
+import { NativeSelect } from '@/components/ui/native-select';
 import type { ColumnDef } from '@tanstack/react-table';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
@@ -151,14 +152,14 @@ export function CustomerSchedules({ customer }: { customer: number }) {
       <div className="flex items-end justify-between gap-4 flex-wrap">
         <label className="field min-w-0 w-full sm:w-72">
           <span>Shop / sale schedule</span>
-          <select value={sale} onChange={(e) => change('sale_id', e.target.value)}>
+          <NativeSelect value={sale} onChange={(e) => change('sale_id', e.target.value)}>
             <option value="">All permitted shops</option>
             {q.data.sales.map((s) => (
               <option key={s.sale_id} value={s.sale_id}>
                 Shop {s.shop_no} · Sale #{s.sale_id}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <PdfActions
           kind="customer-schedule"

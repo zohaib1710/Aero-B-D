@@ -1,3 +1,4 @@
+import { NativeSelect } from '@/components/ui/native-select';
 import { FloorSalesSummary } from '@/components/floor-sales';
 import './dashboard.css';
 import { PrincipalPosition, RecoveryVisuals } from '@/components/recovery-visuals';
@@ -308,9 +309,9 @@ export default function DashboardPage({ salesOnly = false }: { salesOnly?: boole
           </div>
           <div>
             <label htmlFor="dashboard-floor">Floor</label>
-            <select
+            <NativeSelect
               id="dashboard-floor"
-              className="filter-select"
+
               aria-label="Filter by floor"
               value={floor}
               onChange={(e) => set('floor_id', e.target.value)}
@@ -321,13 +322,13 @@ export default function DashboardPage({ salesOnly = false }: { salesOnly?: boole
                   {f.name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
           <div>
             <label htmlFor="dashboard-type">Customer type</label>
-            <select
+            <NativeSelect
               id="dashboard-type"
-              className="filter-select"
+
               aria-label="Filter by customer type"
               value={type}
               onChange={(e) => set('type_id', e.target.value)}
@@ -338,13 +339,13 @@ export default function DashboardPage({ salesOnly = false }: { salesOnly?: boole
                   {t.name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
           <div>
             <label htmlFor="dashboard-status">Status</label>
-            <select
+            <NativeSelect
               id="dashboard-status"
-              className="filter-select"
+
               aria-label="Filter by status"
               value={status}
               onChange={(e) => set('status', e.target.value)}
@@ -355,7 +356,7 @@ export default function DashboardPage({ salesOnly = false }: { salesOnly?: boole
                   {label}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
         </div>
         <div className="dashboard-filter-summary">

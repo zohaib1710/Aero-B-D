@@ -9,20 +9,24 @@
   display: grid;
   grid-template-columns: minmax(220px, 1.7fr) repeat(3, minmax(140px, 1fr));
   gap: 14px;
+  align-items: end;
 }
 .dashboard-filter-fields > div {
   min-width: 0;
 }
 .dashboard-filter-fields label {
   display: block;
-  font-size: 0.72rem;
+  font-size: var(--field-label-size);
   font-weight: 600;
   margin-bottom: 7px;
   color: var(--foreground);
 }
-.dashboard-filter-fields .filter-select,
+.dashboard-filter-fields .form-select,
 .dashboard-filter-fields .searchbox {
   width: 100%;
+}
+.dashboard-filter-fields .search-field {
+  max-width: none;
 }
 .dashboard-filter-fields .searchbox input {
   width: 100%;

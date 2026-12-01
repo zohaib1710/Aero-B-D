@@ -191,15 +191,20 @@ export function useList() {
 }
 export function SearchBox({
   id,
+  label,
   value,
   onChange,
   placeholder = 'Search records…',
 }: {
   id?: string;
+  label?: string;
   value: string;
   onChange: (s: string) => void;
   placeholder?: string;
 }) {
+  const generatedId = useId();
+  const controlId = id || generatedId;
+  const visibleLabel = label ?? (id ? undefined : 'Search');
   const [input, setInput] = useState(value);
   useEffect(() => setInput(value), [value]);
   useEffect(() => {
@@ -209,15 +214,17 @@ export function SearchBox({
     return () => clearTimeout(t);
   }, [input, value, onChange]);
   return (
-    <div className="searchbox">
-      <Search size={17} />
-      <Input
-        id={id}
-        aria-label={id ? undefined : placeholder}
-        placeholder={placeholder}
-        value={input}
-        onChange={(e) => setInput(e.target.value)}
-      />
+    <div className="field search-field">
+      {visibleLabel && <label htmlFor={controlId}>{visibleLabel}</label>}
+      <div className="searchbox">
+        <Search size={17} />
+        <Input
+          id={controlId}
+          placeholder={placeholder}
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+        />
+      </div>
     </div>
   );
 }

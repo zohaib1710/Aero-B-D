@@ -1,5 +1,13 @@
 # Implementation and launch status
 
+## Consistent form controls - 1 December 2026
+
+Dashboard, sale entry, Payments, customer schedules, Administration, authentication and action dialogs now share field styling through `Input`, `NativeSelect`, `Textarea`, `Field` and `SearchBox`. Dropdowns keep native browser behavior with the dashboard's muted arrow. Theme colors, 40px height, labels, hints, validation, read-only/disabled states and mobile text sizing are centralized. Filter toolbars align controls at their bottom edge and wrap on phones; form searches fill their panels. Receipt actions have room to wrap without overlapping adjacent cells. Financial rules, APIs and database records are unchanged.
+
+The development-only `/components` showcase includes representative control states. See [shared form design](FRONTEND.md) for the component conventions and verification coverage.
+
+Verification: workspace type checks, formatting and production builds passed. The full 96-scenario browser run passed 93 scenarios; two visual timeouts and one error-state reload check passed in a 12-scenario sequential rerun, together with payment confirmation and all eight cross-screen control checks. Both themes were reviewed at 390, 768, 1280 and 1536px. The showcase also passed accessibility, read-only/disabled/error-state and forced-color checks at light desktop and dark phone sizes. No database writes or migrations were performed.
+
 ## Clear schedules and customer receipts - 1 December 2026
 
 Implemented combined and per-sale payment schedules in customer profiles, with authorized shop choices, URL pagination/selection, full-selection totals and current-state PDF downloads. The schedule tab uses the full content width with collapsible contact details. Sale schedules have explicit print/download controls beside their table. Current views/PDFs share a server read model for active/completed obligations, retained paid history, fee-bearing prior-plan rows and extra-principal payments. Explicit historical version downloads remain labelled snapshots, including authorized cancelled-sale versions. Principal, fees and advances remain separate.

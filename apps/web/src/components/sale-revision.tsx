@@ -1,3 +1,6 @@
+import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@/components/ui/input';
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -107,7 +110,7 @@ export function SaleRevision({ detail: d, onClose }: { detail: SaleDetail; onClo
     >
       <label className="field">
         <span>Discount (%)</span>
-        <input
+        <Input
           aria-label="Discount (%)"
           required
           type="number"
@@ -123,7 +126,7 @@ export function SaleRevision({ detail: d, onClose }: { detail: SaleDetail; onClo
       {lookup.error && <ErrorState error={lookup.error} retry={() => lookup.refetch()} />}
       <label className="field">
         <span>Future payment dates</span>
-        <select
+        <NativeSelect
           value={replace ? 'replace' : 'keep'}
           onChange={(e) => {
             setReplace(e.target.value === 'replace');
@@ -132,7 +135,7 @@ export function SaleRevision({ detail: d, onClose }: { detail: SaleDetail; onClo
         >
           <option value="keep">Keep existing dates</option>
           <option value="replace">Choose a new remaining period</option>
-        </select>
+        </NativeSelect>
       </label>
       {replace ? (
         <>
@@ -157,7 +160,7 @@ export function SaleRevision({ detail: d, onClose }: { detail: SaleDetail; onClo
       )}
       <label className="field">
         <span>Reason for revision</span>
-        <textarea
+        <Textarea
           value={reason}
           maxLength={1000}
           onChange={(e) => setReason(e.target.value)}

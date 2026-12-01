@@ -1,3 +1,4 @@
+import { NativeSelect } from '@/components/ui/native-select';
 import { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -109,11 +110,7 @@ export function ReceivePayment() {
           ) : (
             <label className="field mt-5">
               <span>Customer / shop</span>
-              <select
-                className="filter-select"
-                value={saleId}
-                onChange={(e) => setSaleId(e.target.value)}
-              >
+              <NativeSelect value={saleId} onChange={(e) => setSaleId(e.target.value)}>
                 <option value="">Choose an unpaid sale…</option>
                 {(sale.data && !sales.data?.items.some((s) => s.sale_id === sale.data.sale.sale_id)
                   ? [sale.data.sale, ...(sales.data?.items || [])]
@@ -125,7 +122,7 @@ export function ReceivePayment() {
                       {s.customer} · {s.shop_no}
                     </option>
                   ))}
-              </select>
+              </NativeSelect>
               <small>Search to locate records outside the first 100 choices.</small>
             </label>
           )}

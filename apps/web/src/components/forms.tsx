@@ -1,3 +1,5 @@
+import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
 import { useEffect } from 'react';
 import { useForm, useWatch, type FieldValues } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -80,21 +82,16 @@ export function DynamicForm({
             <div key={f.name} className={f.wide ? 'wide' : ''}>
               <Field label={f.label} error={error} hint={f.hint}>
                 {f.type === 'select' ? (
-                  <select {...register} className="filter-select" aria-invalid={!!error}>
+                  <NativeSelect {...register} aria-invalid={!!error}>
                     {f.optional && <option value="">Choose…</option>}
                     {f.options?.map((o) => (
                       <option key={o.value} value={o.value}>
                         {o.label}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 ) : f.type === 'textarea' ? (
-                  <textarea
-                    {...register}
-                    rows={3}
-                    className="filter-select !appearance-auto"
-                    aria-invalid={!!error}
-                  />
+                  <Textarea {...register} rows={3} aria-invalid={!!error} />
                 ) : f.type === 'checkbox' ? (
                   <input {...register} type="checkbox" className="size-5 accent-[#005288]" />
                 ) : (

@@ -1,3 +1,4 @@
+import { NativeSelect } from '@/components/ui/native-select';
 import { PaymentActions } from '@/components/payment-review';
 import { PdfActions } from '@/components/pdf-actions';
 import { Link } from 'react-router-dom';
@@ -43,7 +44,7 @@ export default function Payments() {
       <div className="filterbar">
         <label className="field">
           <span>Payment status</span>
-          <select
+          <NativeSelect
             value={list.search.get('status') || ''}
             onChange={(e) => list.change('status', e.target.value)}
           >
@@ -51,7 +52,7 @@ export default function Payments() {
             <option value="pending">Pending confirmation</option>
             <option value="confirmed">Confirmed</option>
             <option value="rejected">Rejected</option>
-          </select>
+          </NativeSelect>
         </label>
         <SearchBox
           value={list.q}

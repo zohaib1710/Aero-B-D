@@ -2,6 +2,7 @@ import PDFDocument from 'pdfkit';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { business } from '@aero-group/contracts';
+import { pdfMoney, renderReceipt, type ReceiptDocument } from './receipt.js';
 const require = createRequire(import.meta.url);
 export type Report = {
   title: string;
@@ -12,12 +13,10 @@ export type Report = {
   rows: Record<string, unknown>[];
   notes?: string[];
   landscape?: boolean;
+  receipt?: ReceiptDocument;
+  summary?: string[];
 };
-const money = (value: unknown) =>
-  'PKR ' +
-  new Intl.NumberFormat('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(
-    Number(value || 0),
-  );
+const money = pdfMoney;
 const text = (value: unknown) =>
   value === null || value === undefined
     ? '—'
@@ -29,6 +28,7 @@ const text = (value: unknown) =>
         }).format(value)
       : String(value);
 export function renderReport(report: Report) {
+  if (report.receipt) return renderReceipt(report.receipt, report.company);
   const doc = new PDFDocument({
     size: 'A4',
     layout: report.landscape ? 'landscape' : 'portrait',
@@ -115,6 +115,7 @@ export function renderReport(report: Report) {
       }).format(new Date()) +
       ' (Asia/Karachi)',
   );
+  for (const item of report.summary || []) line(item);
   const colWidth = width / report.columns.length;
   const headings = () => {
     if (doc.y > doc.page.height - 95) doc.addPage();
@@ -125,7 +126,11 @@ export function renderReport(report: Report) {
         .font('InterBold')
         .fontSize(7)
         .fillColor('white')
-        .text(c.label, 40 + i * colWidth, y + 5, { width: colWidth - 8, height: 20 }),
+        .text(c.label, 40 + i * colWidth, y + 5, {
+          width: colWidth - 8,
+          height: 20,
+          align: c.money ? 'right' : 'left',
+        }),
     );
     doc.y = y + 28;
   };
@@ -165,6 +170,7 @@ export function renderReport(report: Report) {
           .text(v.slice(0, count), 40 + i * colWidth, y + 5, {
             width: colWidth - 8,
             height: height - 10,
+            align: report.columns[i].money ? 'right' : 'left',
           });
         return v.slice(count);
       });

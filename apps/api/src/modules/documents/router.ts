@@ -7,6 +7,7 @@ import {
   saleFilterSchema,
   type Page,
   type Staff,
+  paymentLabel,
 } from '@aero-group/contracts';
 import { handler, HttpError } from '../../http.js';
 import { query, transaction } from '../../db.js';
@@ -21,11 +22,14 @@ import { list as paymentList } from '../payments/service.js';
 import { dashboard } from '../recovery/dashboard.js';
 import { saleScope } from '../sales/scope.js';
 import { renderReport, type Report } from './render.js';
+import { currentSchedule } from '../sales/schedule.js';
+import { pdfMoney, pdfDate } from './receipt.js';
 const router = Router();
 const kinds = [
   'receipt',
   'sale-receipts',
   'schedule',
+  'customer-schedule',
   'customer',
   'customers',
   'sales',
@@ -87,95 +91,149 @@ export async function reportData(
     return report;
   }
   if (kind === 'receipt') {
-    const record = id.parse(input.receipt_id),
-      r = (
-        await query(
-          'SELECT r.*,c.name customer,sh.shop_no FROM receipts r JOIN sales s ON s.id=r.sale_id JOIN customers c ON c.id=s.customer_id JOIN shops sh ON sh.id=s.shop_id WHERE r.id=$1',
-          [record],
-        )
-      ).rows[0];
+    const record = id.parse(input.receipt_id);
+    const r = (
+      await query(
+        `SELECT r.*,c.name customer,sh.shop_no,f.name floor,entered.name entered_by,confirmed.name confirmation_actor,
+      COALESCE((SELECT sum(a.amount) FROM receipt_allocations a WHERE a.receipt_id=r.id AND a.installment_id IS NOT NULL),0)::text principal,
+      COALESCE((SELECT sum(a.amount) FROM receipt_allocations a WHERE a.receipt_id=r.id AND a.fee_id IS NOT NULL),0)::text fees
+      FROM receipts r JOIN sales s ON s.id=r.sale_id JOIN customers c ON c.id=s.customer_id JOIN shops sh ON sh.id=s.shop_id
+      JOIN floors f ON f.id=sh.floor_id LEFT JOIN users entered ON entered.id=r.created_by LEFT JOIN users confirmed ON confirmed.id=r.confirmed_by WHERE r.id=$1`,
+        [record],
+      )
+    ).rows[0];
     if (!r) throw new HttpError(404, 'NOT_FOUND', 'Receipt not found');
     await assertAccess(staff, r.sale_id);
     const status =
       r.cheque_status === 'bounced'
         ? 'BOUNCED'
         : r.is_reversed
-          ? r.cheque_status === 'bounced'
-            ? 'BOUNCED'
-            : 'REVERSED'
+          ? 'REVERSED'
           : r.confirmation_status === 'pending'
             ? 'PENDING CONFIRMATION'
             : r.confirmation_status.toUpperCase();
     report.title =
-      r.confirmation_status === 'confirmed'
+      status === 'CONFIRMED'
         ? 'Payment receipt'
-        : r.confirmation_status === 'pending' && !r.is_reversed && r.cheque_status !== 'bounced'
+        : status === 'PENDING CONFIRMATION'
           ? 'Pending confirmation acknowledgment'
           : 'Payment acknowledgment';
-    report.identity = `Receipt #${r.id} · Sale #${r.sale_id} · ${status}`;
     report.company = Object.keys(r.business_snapshot || {}).length
       ? r.business_snapshot
       : undefined;
-    report.columns = [col('field', 'Detail'), col('value', 'Value')];
-    report.rows = [
-      { field: 'Customer', value: r.customer },
-      { field: 'Shop', value: r.shop_no },
-      { field: 'Amount', value: `PKR ${r.amount}` },
-      { field: 'Received date', value: r.received_on },
-      { field: 'Method', value: r.mode === 'mom' ? 'MoM' : r.mode },
-      { field: 'Reference', value: r.cheque_no },
-      { field: 'Status', value: status },
-      { field: 'Purpose', value: r.purpose },
-      { field: 'Confirmed at', value: r.confirmed_at },
-      { field: 'Unallocated advance', value: `PKR ${r.unallocated}` },
-      { field: 'Reason', value: r.rejection_reason || r.reversal_reason },
-    ];
-    report.notes = [
-      r.confirmation_status !== 'confirmed'
-        ? 'This acknowledges a payment entry only. Funds have not been confirmed or applied.'
-        : 'Principal and late fees are accounted for separately.',
-      'Received by: ____________________    Customer signature: ____________________',
-    ];
-    if (!report.company)
-      report.notes.push(
-        'Historical receipt: company details shown are the current details; original letterhead details were not recorded.',
-      );
+    report.receipt = {
+      id: r.id,
+      sale_id: r.sale_id,
+      customer: r.customer,
+      shop_no: r.shop_no,
+      floor: r.floor,
+      amount: r.amount,
+      received_on: r.received_on,
+      mode: r.mode,
+      reference: r.cheque_no,
+      purpose: r.purpose,
+      status,
+      principal: r.principal,
+      fees: r.fees,
+      advance: r.unallocated,
+      entered_by: r.entered_by,
+      confirmed_by: r.confirmation_actor,
+      confirmed_at: r.confirmed_at,
+      legacy_company: !report.company,
+    };
     return report;
   }
-  if (kind === 'schedule') {
-    const sale = id.parse(input.sale_id);
-    await assertAccess(staff, sale);
-    const version = input.version === undefined ? undefined : id.parse(input.version);
-    const v = (
-      await query(
-        'SELECT * FROM sale_versions WHERE sale_id=$1 AND ($2::int IS NULL OR version=$2) ORDER BY version DESC LIMIT 1',
-        [sale, version || null],
-      )
-    ).rows[0];
-    if (!v) throw new HttpError(404, 'NOT_FOUND', 'Schedule version not found');
-    const identity = (
-      await query(
-        'SELECT c.name customer,sh.shop_no FROM sales s JOIN customers c ON c.id=s.customer_id JOIN shops sh ON sh.id=s.shop_id WHERE s.id=$1',
-        [sale],
-      )
-    ).rows[0];
-    report.title = 'Payment schedule';
-    report.identity = `Sale #${sale} · Shop ${identity.shop_no} · ${identity.customer} · Version ${v.version}`;
-    report.company = v.business;
+  if (kind === 'schedule' || kind === 'customer-schedule') {
+    const sale = input.sale_id === undefined ? undefined : id.parse(input.sale_id);
+    if (kind === 'schedule' && !sale) throw new HttpError(400, 'SALE_REQUIRED', 'Choose a sale');
+    if (input.version !== undefined) {
+      if (kind !== 'schedule')
+        throw new HttpError(400, 'INVALID_VERSION', 'Historical versions are selected per sale');
+      await assertAccess(staff, sale!);
+      const version = id.parse(input.version);
+      const v = (
+        await query('SELECT * FROM sale_versions WHERE sale_id=$1 AND version=$2', [sale, version])
+      ).rows[0];
+      if (!v) throw new HttpError(404, 'NOT_FOUND', 'Schedule version not found');
+      const identity = (
+        await query(
+          'SELECT c.name customer,sh.shop_no FROM sales s JOIN customers c ON c.id=s.customer_id JOIN shops sh ON sh.id=s.shop_id WHERE s.id=$1',
+          [sale],
+        )
+      ).rows[0];
+      report.title = `Historical schedule - version ${version}`;
+      report.identity = `Sale #${sale} - Shop ${identity.shop_no} - ${identity.customer}`;
+      report.company = v.business;
+      report.columns = [
+        col('payment', 'Payment'),
+        col('due_date', 'Due date'),
+        col('amount', 'Scheduled principal', true),
+        col('paid_amount', 'Paid at version issue', true),
+      ];
+      report.rows = v.schedule
+        .filter((r: Record<string, unknown>) => !r.retired || Number(r.amount) > 0)
+        .map((r: Record<string, unknown>) => ({
+          ...r,
+          payment: paymentLabel(r as unknown as { kind: string; seq: number; retired?: boolean }),
+          due_date: pdfDate(r.due_date),
+        }));
+      report.summary = [
+        `Net price: ${pdfMoney(v.price.net_price)} - Discount: ${v.price.discount_pct}%`,
+        `Snapshot recorded ${pdfDate(v.created_at, true)} (Pakistan time)`,
+      ];
+      report.notes = [
+        'Historical snapshot: payment figures reflect this version when recorded, not the current payment position. Schedule amounts exclude late fees.',
+      ];
+      return report;
+    }
+    const customer =
+      kind === 'customer-schedule'
+        ? id.parse(input.customer_id)
+        : (await assertAccess(staff, sale!)).customer_id;
+    const data = await currentSchedule(staff, customer, sale);
+    const selected = data.sales.find((s) => s.sale_id === sale);
+    report.title =
+      kind === 'customer-schedule' && !sale ? 'Customer payment schedules' : 'Payment schedule';
+    report.identity =
+      `Customer #${customer} - ${data.customer.name}` +
+      (selected
+        ? ` - Sale #${sale} - Shop ${selected.shop_no} - Version ${selected.revision}`
+        : '');
+    report.scope =
+      'Current payment position; permitted active/completed sales. Cancelled sales excluded.';
+    report.landscape = kind === 'customer-schedule' && !sale;
     report.columns = [
-      col('kind', 'Payment'),
+      ...(report.landscape ? [col('shop', 'Shop / sale')] : []),
+      col('payment', 'Payment'),
       col('due_date', 'Due date'),
-      col('amount', 'Scheduled amount', true),
-      col('paid_amount', 'Paid at version issue', true),
+      col('amount', 'Scheduled principal', true),
+      col('paid_amount', 'Confirmed principal paid', true),
+      col('unpaid', 'Principal remaining', true),
+      col('status', 'Status'),
+      col('fee_due', 'Outstanding fees', true),
     ];
-    report.rows = v.schedule.filter(
-      (r: Record<string, unknown>) => !r.retired || Number(r.amount) > 0,
-    );
+    report.rows = data.items.map((r) => ({
+      ...r,
+      shop: `${r.shop_no} / #${r.sale_id} / v${r.revision}`,
+      payment: paymentLabel(r),
+      due_date: pdfDate(r.due_date),
+    }));
+    report.summary = [
+      `Principal scheduled: ${pdfMoney(data.totals.scheduled)} - Principal paid: ${pdfMoney(data.totals.paid)}`,
+      `Principal remaining: ${pdfMoney(data.totals.remaining)} - Outstanding fees: ${pdfMoney(data.totals.fees)}`,
+      ...data.sales
+        .filter((s) => sale && s.sale_id === sale)
+        .map(
+          (s) =>
+            `Shop ${s.shop_no} - ${s.floor} - Sale #${s.sale_id} - Schedule version ${s.revision}`,
+        ),
+    ];
+    if (!sale)
+      report.summary.push(
+        `${data.sales.length} permitted sale schedules. Schedule versions are shown beside each shop.`,
+      );
     report.notes = [
-      `Original property price: PKR ${v.price.list_price} · Discount: ${v.price.discount_pct}% · Net price: PKR ${v.price.net_price}`,
-      v.reason,
-      'Schedule amounts exclude late fees. Payment status shown is the snapshot at the issue of this version.',
-      'Authorized signature: ____________________    Customer signature: ____________________',
+      'Paid amounts include confirmed principal only. Fees and unallocated advances are separate. Extra principal payments are labelled separately; retained paid history remains part of reconciliation.',
     ];
     return report;
   }
@@ -367,7 +425,7 @@ router.get(
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader(
       'Content-Disposition',
-      `${req.query.download === 'true' ? 'attachment' : 'inline'}; filename="aero-group-${kind}.pdf"`,
+      `${req.query.download === 'true' ? 'attachment' : 'inline'}; filename="aero-group-${kind}${report.receipt ? `-${report.receipt.id}` : ''}.pdf"`,
     );
     doc.on('error', () => res.destroy());
     res.on('close', () => doc.destroy());

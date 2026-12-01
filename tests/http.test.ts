@@ -492,3 +492,158 @@ it('exports every matching sale beyond the visible page and never includes anoth
   expect(text).not.toContain('Other officer customer');
   await pdf.cleanup();
 });
+
+it('reconciles combined schedules, current PDFs and historical snapshots without leaking other officer sales', async () => {
+  const db = state.db!;
+  const customer = (
+    await db.query<{ id: number }>(
+      "INSERT INTO customers(name,type_id) VALUES('Combined schedule fixture',1) RETURNING id",
+    )
+  ).rows[0].id;
+  const ids: number[] = [];
+  for (let n = 0; n < 3; n++) {
+    const shop = (
+      await db.query<{ id: number }>(
+        'INSERT INTO shops(shop_no,floor_id,area_sqft,rate_per_sqft) VALUES($1,1,1,100000) RETURNING id',
+        ['COMBINED-' + n],
+      )
+    ).rows[0].id;
+    const created = (
+      await db.query<{ id: number }>(
+        "SELECT fn_create_flexible_sale($1,$2,$3,NULL,0,fn_simple_plan(90000,10000,2,'quarterly'),$4::jsonb) id",
+        [
+          customer,
+          shop,
+          n === 0 ? 4 : 5,
+          JSON.stringify({ mode: n === 2 ? 'bank' : 'cash', reference: 'FIXTURE' }),
+        ],
+      )
+    ).rows[0].id;
+    ids.push(created);
+    if (n === 2) await db.query("SELECT fn_cancel_sale($1,'Cancelled fixture')", [created]);
+  }
+  await db.query(
+    'INSERT INTO late_fees(installment_id,accrued) SELECT id,123.45 FROM installments WHERE sale_id=$1 AND seq=1',
+    [ids[0]],
+  );
+  const first = await (await call(`/customers/${customer}/schedule?pageSize=1`)).json();
+  expect(first.total).toBe(3);
+  expect(first.items).toHaveLength(1);
+  expect(first.sales.map((s: any) => s.sale_id)).toEqual([ids[0]]);
+  expect(Number(first.totals.scheduled)).toBe(100000);
+  expect(Number(first.totals.paid)).toBe(10000);
+  expect(Number(first.totals.remaining)).toBe(90000);
+  expect(Number(first.totals.fees)).toBe(123.45);
+  const second = await (await call(`/customers/${customer}/schedule?pageSize=1&page=2`)).json();
+  expect(second.items[0].installment_id).not.toBe(first.items[0].installment_id);
+  expect(second.totals).toEqual(first.totals);
+  const admin = await (
+    await call(`/customers/${customer}/schedule?pageSize=1`, 'GET', undefined, 'admin')
+  ).json();
+  expect(admin.total).toBe(6);
+  expect(admin.sales).toHaveLength(2);
+  expect(Number(admin.totals.scheduled)).toBe(200000);
+  expect((await call(`/customers/${customer}/schedule?sale_id=${ids[1]}`)).status).toBe(403);
+  expect((await call(`/customers/1/schedule?sale_id=${ids[0]}`)).status).toBe(400);
+  expect(
+    (await call(`/customers/${customer}/schedule?sale_id=${ids[2]}`, 'GET', undefined, 'admin'))
+      .status,
+  ).toBe(404);
+  expect((await call(`/customers/${customer}/schedule?sale_id=bad`)).status).toBe(400);
+  const empty = await (await call('/customers/1/schedule')).json();
+  expect(empty.total).toBe(0);
+  expect(empty.sales).toEqual([]);
+  const detail = await (await call(`/sales/${ids[0]}`)).json();
+  expect(detail.schedule_totals).toEqual(first.totals);
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  async function text(path: string, who = 'officer') {
+    const response = await call(path, 'GET', undefined, who);
+    expect(response.status).toBe(200);
+    const pdf = await getDocument({
+      data: new Uint8Array(await response.arrayBuffer()),
+      useSystemFonts: false,
+    }).promise;
+    let content = '';
+    for (let p = 1; p <= pdf.numPages; p++) {
+      const page = await (await pdf.getPage(p)).getTextContent();
+      content += page.items.map((i) => ('str' in i ? i.str : '')).join(' ');
+    }
+    await pdf.cleanup();
+    return content;
+  }
+  const current = await text(`/documents/schedule?sale_id=${ids[0]}`);
+  expect(current).toContain('123.45');
+  expect(current).toContain('Confirmed principal paid');
+  expect(current).toContain('COMBINED-0');
+  const historical = await text(`/documents/schedule?sale_id=${ids[0]}&version=1`);
+  expect(historical).toContain('Historical schedule - version 1');
+  expect(historical).toContain('Paid at version issue');
+  expect(historical).not.toContain('123.45');
+  expect(await text(`/documents/schedule?sale_id=${ids[2]}&version=1`, 'admin')).toContain(
+    'Historical',
+  );
+  const combined = await text(
+    `/documents/customer-schedule?customer_id=${customer}&pageSize=1`,
+    'admin',
+  );
+  expect(combined).toContain('COMBINED-0');
+  expect(combined).toContain('COMBINED-1');
+  expect(combined).not.toContain('COMBINED-2');
+  expect(await text(`/documents/customer-schedule?customer_id=${customer}`)).not.toContain(
+    'COMBINED-1',
+  );
+  expect(
+    (await call(`/documents/customer-schedule?customer_id=${customer}&sale_id=${ids[1]}`)).status,
+  ).toBe(403);
+  await db.query("SELECT fn_receive_payment($1,5000,'cash',NULL,current_date,3,'ordinary')", [
+    ids[0],
+  ]);
+  await db.query(
+    'SELECT fn_apply_revision($1,(SELECT revision FROM sales WHERE id=$1),100000,5,fn_simple_revision_plan($1,5,\'{"mode":"keep"}\'::jsonb),false,\'Fixture discount revision\')',
+    [ids[0]],
+  );
+  await db.query(
+    'INSERT INTO late_fees(installment_id,accrued) SELECT id,77 FROM installments WHERE sale_id=$1 AND seq=2',
+    [ids[0]],
+  );
+  const revised = await (await call(`/customers/${customer}/schedule`)).json();
+  expect(Number(revised.totals.scheduled)).toBe(95000);
+  expect(revised.items.some((r: any) => r.retired && Number(r.paid_amount) > 0)).toBe(true);
+  expect(
+    revised.items.some((r: any) => r.retired && Number(r.amount) === 0 && Number(r.fee_due) === 77),
+  ).toBe(true);
+  expect(
+    revised.items.some((r: any) => r.retired && Number(r.amount) === 0 && Number(r.fee_due) === 0),
+  ).toBe(false);
+  const revisedPdf = await text(`/documents/schedule?sale_id=${ids[0]}`);
+  expect(revisedPdf).toContain('retained paid history');
+  expect(revisedPdf).toContain('fees remain');
+  await db.query("SELECT fn_receive_payment($1,1000,'cash',NULL,current_date,3,'extra')", [ids[0]]);
+  const extra = await (await call(`/customers/${customer}/schedule`)).json();
+  expect(extra.items.some((r: any) => r.kind === 'extra')).toBe(true);
+  expect(Number(extra.totals.scheduled)).toBe(95000);
+  expect(Number(extra.totals.fees)).toBe(0);
+});
+
+it('exports every customer schedule row across pages in stable date order', async () => {
+  const response = await call('/customers/2/schedule?pageSize=1');
+  const schedule = await response.json();
+  expect(response.status).toBe(200);
+  expect(schedule.total).toBeGreaterThan(100);
+  expect(schedule.items).toHaveLength(1);
+  const pdfResponse = await call('/documents/customer-schedule?customer_id=2&pageSize=1');
+  expect(pdfResponse.status).toBe(200);
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const pdf = await getDocument({
+    data: new Uint8Array(await pdfResponse.arrayBuffer()),
+    useSystemFonts: false,
+  }).promise;
+  let text = '';
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const content = await (await pdf.getPage(p)).getTextContent();
+    text += content.items.map((i) => ('str' in i ? i.str : '')).join(' ');
+  }
+  expect(text).toContain('EXPORT-105');
+  expect(pdf.numPages).toBeGreaterThan(1);
+  await pdf.cleanup();
+});

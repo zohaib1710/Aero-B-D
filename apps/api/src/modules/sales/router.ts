@@ -6,8 +6,8 @@ import {
   followupSchema,
   saleFilterSchema,
 } from '@aero-group/contracts';
-import { endpoint, requireRoles } from '../../http.js';
-import { query, financialLock } from '../../db.js';
+import { endpoint, requireRoles, handler } from '../../http.js';
+import { query, financialLock, transaction } from '../../db.js';
 import * as repository from './repository.js';
 import * as service from './service.js';
 import * as flexible from './flexible.js';
@@ -52,7 +52,15 @@ router.get(
 );
 router.get(
   '/sales/:id',
-  endpoint((req) => service.detail(req.staff, id.parse(req.params.id))),
+  handler(async (req, res) =>
+    res.json(
+      await transaction(
+        req.staff.id,
+        () => service.detail(req.staff, id.parse(req.params.id)),
+        true,
+      ),
+    ),
+  ),
 );
 for (const kind of ['receipts', 'followups', 'reminders'] as const) {
   router.get(

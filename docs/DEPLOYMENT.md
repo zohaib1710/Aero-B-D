@@ -1,5 +1,11 @@
 # Aero Group deployment
 
+## Schedule and receipt presentation update - 1 December 2026
+
+Build and deploy the matching frontend/API together. Customer profiles now have combined and per-sale current schedules; sale schedules and customer/sale/payment receipt histories expose document actions. Current schedule PDFs read current obligations, while explicit version exports remain historical. Individual receipts use a compact branded A4 layout with state-aware acknowledgments. This update requires **no additional migration, runtime grant change or data conversion** beyond the six already-applied migrations. Existing application/test data is preserved. Restart the API and refresh the frontend after deploying; verify an authorized customer with multiple shops, a pending acknowledgment and a confirmed receipt. Keep production SMTP/scheduling separate from document downloads.
+
+`node scripts/sample-documents.mjs` produces fictional receipt, pending acknowledgment and multi-page schedule PDF/PNG samples in Git-ignored `artifacts/` after the API build. These samples contain no database records or credentials.
+
 ## Simplified sale plans - 1 December 2026
 
 New sales use booking amount, discount, months, None/Quarterly/Semiannual, and payment method. Quarterly/semiannual means one double-sized installment every third/sixth month within the chosen period. There is no editable base price. Ongoing per-sale discount and remaining-plan changes live in customer profiles; arbitrary amounts received are recorded under Payments. Public APIs reject base-price overrides and custom schedule groups. See [current contracts and rules](FLEXIBLE-SALES.md).

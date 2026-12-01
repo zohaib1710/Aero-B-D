@@ -4,7 +4,6 @@ import { useLocation } from 'react-router-dom';
 export function PdfActions({
   kind,
   filters = {},
-  compact = false,
 }: {
   kind: string;
   filters?: Record<string, unknown>;
@@ -16,11 +15,13 @@ export function PdfActions({
     <span className="inline-flex flex-wrap gap-2">
       <Button asChild size="sm" variant="outline">
         <a href={href} target="_blank" rel="noopener noreferrer">
-          {compact ? 'Print' : 'Preview / Print'}
+          Preview / Print
         </a>
       </Button>
       <Button asChild size="sm" variant="ghost">
-        <a href={href + '&download=true'}>Download PDF</a>
+        <a href={href + '&download=true'}>
+          {kind === 'receipt' ? 'Download receipt' : 'Download PDF'}
+        </a>
       </Button>
     </span>
   );
@@ -34,6 +35,7 @@ export function PageExport() {
   if (parts[0] === 'sales' && !parts[1]) kind = 'sales';
   if (parts[0] === 'customers' && !parts[1]) kind = 'customers';
   if (parts[0] === 'customers' && /^\d+$/.test(parts[1] || '')) {
+    if (filters.tab === 'schedule') return null;
     kind = ['followups', 'reminders'].includes(String(filters.tab))
       ? String(filters.tab)
       : 'customer';
@@ -41,6 +43,7 @@ export function PageExport() {
   }
   if (parts[0] === 'sales' && /^\d+$/.test(parts[1] || '')) {
     const tab = String(filters.tab || 'schedule');
+    if (tab === 'schedule') return null;
     kind =
       tab === 'receipts'
         ? 'sale-receipts'

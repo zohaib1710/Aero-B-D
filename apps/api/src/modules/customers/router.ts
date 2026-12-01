@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { customerSchema, id, pagination } from '@aero-group/contracts';
-import { endpoint } from '../../http.js';
+import { endpoint, handler } from '../../http.js';
+import { transaction } from '../../db.js';
+import { currentSchedule } from '../sales/schedule.js';
 import * as repository from './repository.js';
 import * as service from './service.js';
 const router = Router();
@@ -26,6 +28,17 @@ router.get(
         req.staff.role === 'officer' ? req.staff.id : null,
       ),
     };
+  }),
+);
+router.get(
+  '/customers/:id/schedule',
+  handler(async (req, res) => {
+    const customer = id.parse(req.params.id);
+    const sale = req.query.sale_id === undefined ? undefined : id.parse(req.query.sale_id);
+    const page = pagination.parse(req.query);
+    res.json(
+      await transaction(req.staff.id, () => currentSchedule(req.staff, customer, sale, page), true),
+    );
   }),
 );
 router.patch(

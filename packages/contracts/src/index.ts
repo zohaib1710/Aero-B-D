@@ -381,6 +381,47 @@ export interface Schedule {
   days_late: number;
   fee_due: string;
   fee_id: number | null;
+  retired?: boolean;
+}
+export interface CurrentScheduleRow extends Schedule {
+  sale_id: number;
+  customer_id: number;
+  shop_no: string;
+  floor: string;
+  revision: number;
+}
+export interface ScheduleTotals {
+  scheduled: string;
+  paid: string;
+  remaining: string;
+  fees: string;
+}
+export interface CustomerSchedule extends Page<CurrentScheduleRow> {
+  customer: { id: number; name: string };
+  sales: { sale_id: number; shop_no: string; floor: string; revision: number }[];
+  totals: ScheduleTotals;
+  as_of: string;
+}
+export function paymentLabel(row: {
+  kind: string;
+  seq: number;
+  retired?: boolean;
+  paid_amount?: string;
+}) {
+  const label =
+    row.kind === 'booking'
+      ? 'Booking'
+      : row.kind === 'extra'
+        ? 'Extra principal payment'
+        : `Payment ${row.seq} · ${row.kind === 'installment' ? 'Monthly' : row.kind.charAt(0).toUpperCase() + row.kind.slice(1)}`;
+  return (
+    label +
+    (row.retired
+      ? Number(row.paid_amount || 0) > 0
+        ? ' (retained paid history)'
+        : ' (prior plan; fees remain)'
+      : '')
+  );
 }
 export interface Receipt {
   confirmation_status?: string;
@@ -424,6 +465,7 @@ export interface Reminder {
 export interface SaleDetail {
   sale: Sale & { revision: number };
   schedule: Schedule[];
+  schedule_totals?: ScheduleTotals;
   receipts: Page<Receipt>;
   followups: Page<Followup>;
   reminders: Page<Reminder>;

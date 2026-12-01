@@ -2,6 +2,7 @@ import { DataTable, Money, Status, saleLink } from './shared';
 import { day } from '@/lib/utils';
 import type { Page } from '@aero-group/contracts';
 import type { ColumnDef } from '@tanstack/react-table';
+import { PdfActions } from './pdf-actions';
 export function HistoryTable({
   kind,
   data,
@@ -45,14 +46,16 @@ export function HistoryTable({
         cell: ({ row }) => (
           <Status
             value={
-              row.original.is_reversed
-                ? 'reversed'
-                : String(
-                    row.original.confirmation_status ||
-                      (row.original.cheque_status === 'na'
-                        ? 'received'
-                        : row.original.cheque_status),
-                  )
+              row.original.cheque_status === 'bounced'
+                ? 'bounced'
+                : row.original.is_reversed
+                  ? 'reversed'
+                  : String(
+                      row.original.confirmation_status ||
+                        (row.original.cheque_status === 'na'
+                          ? 'received'
+                          : row.original.cheque_status),
+                    )
             }
           />
         ),
@@ -63,7 +66,14 @@ export function HistoryTable({
         cell: ({ row }) => <Money value={row.original.unallocated} />,
         meta: { align: 'right' },
       },
-      { id: 'actions', header: '', cell: ({ row }) => actions?.(row.original) },
+      {
+        id: 'actions',
+        header: 'Receipt / actions',
+        cell: ({ row }) =>
+          actions?.(row.original) ?? (
+            <PdfActions kind="receipt" filters={{ receipt_id: row.original.id }} compact />
+          ),
+      },
     ];
   else if (kind === 'followups')
     columns = [

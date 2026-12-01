@@ -28,6 +28,14 @@ The import refuses an already-populated target. If it fails, correct the issue a
 
 ## Encrypted backups
 
+### Pre-test snapshot - 1 December 2026
+
+An encrypted full PostgreSQL custom archive was created at `backups/aero-group-20261201T091613Z/` before new test-data entry, along with an encrypted roles export without database role passwords. It contains all 65 non-system tables, including three sales, six staff records and six Supabase Auth users. Encryption/decryption checksums passed. An isolated local PostgreSQL restore of all 52 application/Auth tables (675 rows) matched the snapshot's row-content digests. The disposable verification database and temporary plaintext exports were removed; the live database was unchanged.
+
+The encryption key is stored separately at `artifacts/aero-group-backup-key-20261201T091613Z.txt`. Both locations are Git-ignored. Preserve the backup folder and a separate secure copy of its key before testing. The folder includes `RESTORE.md`, a standalone decryption tool, table/count/checksum manifest, archive inventory and restore-verification report. Other Supabase-managed schemas are included in the archive but their restoration was not rehearsed on plain PostgreSQL. Dashboard settings, API/SMTP credentials, database role passwords and Storage file bytes require separate preservation.
+
+### Scheduled backups
+
 Use a private GitHub repository and enable the backup workflow. Set the session-pooler administrator connection in `SUPABASE_BACKUP_DB_URL` (repository secret), and an age public key in `BACKUP_AGE_RECIPIENT` (repository variable). Keep the age private key offline in the business's secure password/key store. The workflow runs at 03:00 Pakistan time, can be dispatched manually, and retains encrypted artifacts for 14 days. Enable GitHub workflow-failure notifications for the repository administrators. GitHub schedules are best effort; inspect failures and run a manual backup after migrations.
 
 The workflow exports roles, schema and data, including Auth rows, checks for required Auth/application table exports, encrypts before upload, and removes temporary plaintext. No dumps are committed. It follows the [Supabase CLI backup approach](https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore); test the deployed CLI against your project during the restore rehearsal. Download encrypted artifacts periodically to another secure location if longer retention is required.

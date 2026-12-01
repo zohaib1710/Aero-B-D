@@ -61,6 +61,12 @@ for (const theme of ['light', 'dark'])
         route.fulfill({ json: { as_of: '2026-11-29', ageing: [], upcoming: [], collections: [] } }),
       );
       await page.goto('/');
+      // Do not confuse the authentication/route fallback with the dashboard's
+      // deliberately held financial request. Wait for independent stock data too.
+      await expect(
+        page.getByRole('heading', { name: 'Recovery dashboard', exact: true }),
+      ).toBeVisible();
+      await expect(page.getByText('25 of 40 shops sold', { exact: true })).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       await expect(
         page.getByRole('status', { name: 'Loading', exact: true }).first(),

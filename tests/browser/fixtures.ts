@@ -727,7 +727,52 @@ export async function fixtures(
         followups: paged(followups),
         reminders: paged(reminders),
       };
-    else if (/\/(customers|sales)\/\d+\/(receipts|followups|reminders)$/.test(path)) {
+    else if (/^\/customers\/\d+\/schedule$/.test(path)) {
+      const choices = [
+        { sale_id: 1, shop_no: 'B-01', floor: 'Basement', revision: 2 },
+        { sale_id: 4, shop_no: 'G-04', floor: 'Ground', revision: 1 },
+      ];
+      const selected = Number(url.searchParams.get('sale_id') || 0);
+      const rows = choices
+        .filter((s) => !selected || s.sale_id === selected)
+        .flatMap((s) =>
+          Array.from({ length: 13 }, (_, n) => ({
+            ...schedule[0],
+            ...s,
+            customer_id: 1,
+            installment_id: s.sale_id * 100 + n,
+            seq: n,
+            kind: n === 0 ? 'booking' : n % 3 === 0 ? 'quarterly' : 'monthly',
+            due_date: new Date(Date.UTC(2026, 7 + n, 1)).toISOString().slice(0, 10),
+            amount: '100000.00',
+            paid_amount: n === 0 ? '100000.00' : '0.00',
+            unpaid: n === 0 ? '0.00' : '100000.00',
+            status: n === 0 ? 'complete' : n < 4 ? 'overdue' : 'pending',
+            fee_due: n === 1 ? '1250.00' : '0.00',
+            retired: false,
+          })),
+        )
+        .sort(
+          (a, b) => a.due_date.localeCompare(b.due_date) || a.sale_id - b.sale_id || a.seq - b.seq,
+        );
+      const pageNumber = Number(url.searchParams.get('page') || 1),
+        pageSize = Number(url.searchParams.get('pageSize') || 25);
+      data = {
+        customer: { id: 1, name: customer.name },
+        sales: choices,
+        as_of: '2026-11-29',
+        items: rows.slice((pageNumber - 1) * pageSize, pageNumber * pageSize),
+        total: rows.length,
+        page: pageNumber,
+        pageSize,
+        totals: {
+          scheduled: String(rows.reduce((n, r) => n + Number(r.amount), 0)),
+          paid: String(rows.reduce((n, r) => n + Number(r.paid_amount), 0)),
+          remaining: String(rows.reduce((n, r) => n + Number(r.unpaid), 0)),
+          fees: String(rows.reduce((n, r) => n + Number(r.fee_due), 0)),
+        },
+      };
+    } else if (/\/(customers|sales)\/\d+\/(receipts|followups|reminders)$/.test(path)) {
       const kind = path.split('/').pop();
       data = paged(kind === 'receipts' ? receipts : kind === 'followups' ? followups : reminders);
     } else if (path === '/customers' && method === 'GET')

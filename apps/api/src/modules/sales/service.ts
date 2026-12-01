@@ -2,6 +2,7 @@ import { pagination, type Staff } from '@aero-group/contracts';
 import { query } from '../../db.js';
 import { HttpError } from '../../http.js';
 import * as repository from './repository.js';
+import { currentSchedule } from './schedule.js';
 export async function detail(staff: Staff, id: number) {
   await repository.assertAccess(staff, id);
   const sale = (
@@ -16,14 +17,11 @@ export async function detail(staff: Staff, id: number) {
       'SALE_CANCELLED',
       'This sale is cancelled and has left the recovery list',
     );
+  const schedule = await currentSchedule(staff, sale.customer_id, id);
   return {
     sale,
-    schedule: (
-      await query(
-        'SELECT v.* FROM v_installment_status v JOIN installments i ON i.id=v.installment_id WHERE v.sale_id=$1 AND (NOT i.retired OR v.unpaid>0 OR v.paid_amount>0 OR v.fee_due>0) ORDER BY due_date,seq',
-        [id],
-      )
-    ).rows,
+    schedule: schedule.items,
+    schedule_totals: schedule.totals,
     receipts: await repository.saleHistory(id, 'receipts', pagination.parse({})),
     followups: await repository.saleHistory(id, 'followups', pagination.parse({})),
     reminders: await repository.saleHistory(id, 'reminders', pagination.parse({})),

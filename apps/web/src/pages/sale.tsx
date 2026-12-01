@@ -1,6 +1,7 @@
 import { SaleVersions } from '@/components/sale-revision';
 import { PaymentActions } from '@/components/payment-review';
 import { PdfActions } from '@/components/pdf-actions';
+import { PaymentScheduleTable, ScheduleSummary } from '@/components/payment-schedule';
 import { useState } from 'react';
 import { Link, useParams, useSearchParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -14,7 +15,6 @@ import {
   ErrorState,
   Money,
   Status,
-  DataTable,
   ActionDialog,
   useAction,
 } from '@/components/shared';
@@ -64,7 +64,7 @@ export default function SalePage() {
   });
   const q = useQuery({
     queryKey: ['sale', Number(id)],
-    queryFn: () => api<SaleDetail>(`/sales/${id}`),
+    queryFn: ({ signal }) => api<SaleDetail>(`/sales/${id}`, { signal }),
   });
   const history = useQuery({
     queryKey: ['sale-history', id, tab, page],
@@ -245,83 +245,56 @@ export default function SalePage() {
           <TabsTrigger value="reminders">Reminders</TabsTrigger>
         </TabsList>
         <TabsContent value="schedule" className="tabs-panel">
-          <DataTable
-            data={{ items: d.schedule, total: d.schedule.length, page: 1, pageSize: 240 }}
-            columns={[
-              {
-                accessorKey: 'seq',
-                header: 'Payment',
-                cell: ({ row }) =>
-                  row.original.seq === 0
-                    ? 'Booking'
-                    : row.original.kind === 'installment'
-                      ? `Installment ${row.original.seq}`
-                      : row.original.kind[0].toUpperCase() + row.original.kind.slice(1),
-              },
-              {
-                accessorKey: 'due_date',
-                header: 'Due date',
-                cell: ({ row }) => day(row.original.due_date),
-              },
-              {
-                accessorKey: 'amount',
-                header: 'Amount',
-                cell: ({ row }) => <Money value={row.original.amount} />,
-                meta: { align: 'right' },
-              },
-              {
-                accessorKey: 'paid_amount',
-                header: 'Principal paid',
-                cell: ({ row }) => <Money value={row.original.paid_amount} />,
-                meta: { align: 'right' },
-              },
-              {
-                accessorKey: 'unpaid',
-                header: 'Unpaid',
-                cell: ({ row }) => <Money value={row.original.unpaid} />,
-                meta: { align: 'right' },
-              },
-              {
-                accessorKey: 'status',
-                header: 'Status',
-                cell: ({ row }) => (
-                  <Status value={row.original.status} days={row.original.days_late} />
-                ),
-              },
-              {
-                accessorKey: 'fee_due',
-                header: 'Late fee',
-                cell: ({ row }) => <Money value={row.original.fee_due} />,
-                meta: { align: 'right' },
-              },
-              {
-                id: 'waive',
-                header: '',
-                cell: ({ row }) =>
-                  manager &&
-                  Number(row.original.fee_due) > 0 && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() =>
-                        setOperation({
-                          title: 'Waive late fee',
-                          description: `Outstanding fee: ${row.original.fee_due} PKR. A reason is required.`,
-                          path: `/fees/${row.original.fee_id}/waive`,
-                          schema: reasonSchema.extend({ amount: positiveAmount }),
-                          defaults: { amount: row.original.fee_due },
-                          fields: [
-                            { name: 'amount', label: 'Waiver amount', type: 'number' },
-                            reasonField,
-                          ],
-                        })
-                      }
-                    >
-                      Waive
-                    </Button>
-                  ),
-              },
-            ]}
+          <div className="flex items-center justify-between gap-4 flex-wrap mb-4">
+            <div>
+              <h2 className="font-semibold">Payment schedule</h2>
+              <p className="muted text-sm">
+                Current payment position - version {s.revision}. Paid history is retained; fees are
+                separate.
+              </p>
+            </div>
+            <PdfActions kind="schedule" filters={{ sale_id: id }} />
+          </div>
+          <ScheduleSummary
+            totals={
+              d.schedule_totals || {
+                scheduled: s.net_price,
+                paid: s.received,
+                remaining: s.balance,
+                fees: s.fee_due,
+              }
+            }
+          />
+          <PaymentScheduleTable
+            data={{
+              items: d.schedule,
+              total: d.schedule.length,
+              page: 1,
+              pageSize: Math.max(1, d.schedule.length),
+            }}
+            actions={(row) =>
+              manager && Number(row.fee_due) > 0 ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() =>
+                    setOperation({
+                      title: 'Waive late fee',
+                      description: `Outstanding fee: ${row.fee_due} PKR. A reason is required.`,
+                      path: `/fees/${row.fee_id}/waive`,
+                      schema: reasonSchema.extend({ amount: positiveAmount }),
+                      defaults: { amount: row.fee_due },
+                      fields: [
+                        { name: 'amount', label: 'Waiver amount', type: 'number' },
+                        reasonField,
+                      ],
+                    })
+                  }
+                >
+                  Waive
+                </Button>
+              ) : null
+            }
           />
         </TabsContent>
         <TabsContent value="versions">

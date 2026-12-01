@@ -21,6 +21,7 @@ import {
 import { SalesTable } from '@/components/sales-table';
 import { ProfileSaleRevision } from '@/components/sale-revision';
 import { HistoryTable } from '@/components/history';
+import { CustomerSchedules } from '@/components/payment-schedule';
 import { api, params } from '@/lib/api';
 import { day } from '@/lib/utils';
 import { useSession } from '@/lib/session';
@@ -233,12 +234,48 @@ export function CustomerProfile() {
   const history = useQuery({
     queryKey: ['customer-history', id, tab, page],
     queryFn: () => api<Page<Record<string, unknown>>>(`/customers/${id}/${tab}?page=${page}`),
-    enabled: tab !== 'sales',
+    enabled: !['sales', 'schedule'].includes(tab),
   });
   if (detail.isPending) return <Loading />;
   if (detail.error) return <ErrorState error={detail.error} retry={() => detail.refetch()} />;
   const c = detail.data!.customer,
     summary = detail.data!.summary;
+  const contactCard = (
+    <aside className="panel contact-card">
+      <div className="contact-avatar">
+        {c.name
+          .split(' ')
+          .map((n) => n[0])
+          .slice(0, 2)
+          .join('')}
+      </div>
+      <h2>{c.name}</h2>
+      <div className="mt-2">
+        <Status value={c.customer_type} />
+      </div>
+      {[
+        ['CNIC', c.cnic],
+        ['Phone', c.phone],
+        ['WhatsApp', c.whatsapp],
+        ['Email', c.email],
+        ['Address', c.address],
+        ['Added', day(c.created_at)],
+      ].map(([label, value]) => (
+        <div className="contact-field" key={label}>
+          <small>{label}</small>
+          {value || 'Not provided'}
+        </div>
+      ))}
+      <div className="notice mt-5 !text-xs">
+        <Mail size={17} />
+        {c.opt_out
+          ? 'All customer reminders are disabled.'
+          : c.email
+            ? 'Email reminders available.'
+            : 'Add an email address to enable email reminders.'}
+      </div>
+    </aside>
+  );
   return (
     <>
       <PageHeader
@@ -261,41 +298,15 @@ export function CustomerProfile() {
           </>
         }
       />
-      <div className="detail-grid">
-        <aside className="panel contact-card">
-          <div className="contact-avatar">
-            {c.name
-              .split(' ')
-              .map((n) => n[0])
-              .slice(0, 2)
-              .join('')}
-          </div>
-          <h2>{c.name}</h2>
-          <div className="mt-2">
-            <Status value={c.customer_type} />
-          </div>
-          {[
-            ['CNIC', c.cnic],
-            ['Phone', c.phone],
-            ['WhatsApp', c.whatsapp],
-            ['Email', c.email],
-            ['Address', c.address],
-            ['Added', day(c.created_at)],
-          ].map(([label, value]) => (
-            <div className="contact-field" key={label}>
-              <small>{label}</small>
-              {value || 'Not provided'}
-            </div>
-          ))}
-          <div className="notice mt-5 !text-xs">
-            <Mail size={17} />
-            {c.opt_out
-              ? 'All customer reminders are disabled.'
-              : c.email
-                ? 'Email reminders available.'
-                : 'Add an email address to enable email reminders.'}
-          </div>
-        </aside>
+      <div className={tab === 'schedule' ? 'space-y-6' : 'detail-grid'}>
+        {tab === 'schedule' ? (
+          <details className="panel">
+            <summary className="cursor-pointer font-medium">Customer contact details</summary>
+            <div className="mt-4">{contactCard}</div>
+          </details>
+        ) : (
+          contactCard
+        )}
         <section>
           <div className="notice !text-xs mb-5">
             <ShieldCheck size={17} />
@@ -318,6 +329,7 @@ export function CustomerProfile() {
           <Tabs value={tab} onValueChange={(value) => setSearch({ tab: value })}>
             <TabsList className="flex-wrap h-auto">
               <TabsTrigger value="sales">Sales & shops ({summary.sales})</TabsTrigger>
+              <TabsTrigger value="schedule">Payment schedules</TabsTrigger>
               <TabsTrigger value="receipts">Receipts</TabsTrigger>
               <TabsTrigger value="followups">Follow-ups</TabsTrigger>
               <TabsTrigger value="reminders">Reminders</TabsTrigger>
@@ -339,6 +351,9 @@ export function CustomerProfile() {
                   onPage={(p) => setSearch({ tab, page: String(p) })}
                 />
               )}
+            </TabsContent>
+            <TabsContent value="schedule" className="tabs-panel">
+              <CustomerSchedules customer={Number(id)} />
             </TabsContent>
             {['receipts', 'followups', 'reminders'].map((kind) => (
               <TabsContent value={kind} className="tabs-panel" key={kind}>

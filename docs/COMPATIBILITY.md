@@ -1,5 +1,9 @@
 # Financial compatibility contract
 
+## Schedule and receipt presentation update
+
+Current sale/customer schedule tables and PDFs share authorized effective obligations and all-selection totals; explicit version downloads retain snapshot semantics. Pending funds remain unapplied. Receipt presentation changes do not alter allocation, price, schedule, status or fee rules. No migration or live financial writes are required. Existing cancelled-sale editing restrictions remain; authorized historical version/receipt downloads continue.
+
 ## Simplified sale plans - 1 December 2026
 
 New sales use booking amount, discount, months, None/Quarterly/Semiannual, and payment method. Quarterly/semiannual means one double-sized installment every third/sixth month within the chosen period. There is no editable base price. Ongoing per-sale discount and remaining-plan changes live in customer profiles; arbitrary amounts received are recorded under Payments. Public APIs reject base-price overrides and custom schedule groups. See [current contracts and rules](FLEXIBLE-SALES.md).

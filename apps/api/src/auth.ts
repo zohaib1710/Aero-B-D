@@ -5,6 +5,7 @@ import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import type { Staff } from '@aero-group/contracts';
 import { config, production } from './config.js';
+import { allowedOrigin } from './origin.js';
 import { query } from './db.js';
 import { handler, HttpError } from './http.js';
 import { clearStaffConversations } from './modules/assistant/service.js';
@@ -54,7 +55,7 @@ export function sameSecret(a: string, b: string) {
 export function csrf(req: Request, _res: Response, next: NextFunction) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
   const origin = req.get('Origin');
-  if (origin && origin !== new URL(config.APP_URL).origin)
+  if (origin && !allowedOrigin(origin, config.APP_URL, config.NODE_ENV === 'development'))
     return next(new HttpError(403, 'INVALID_ORIGIN', 'Request origin is not allowed'));
   const token = req.get('X-CSRF-Token');
   if (!token || !req.cookies?.aero_csrf || !sameSecret(token, req.cookies.aero_csrf))

@@ -1,0 +1,13 @@
+.env
+.env.*
+**/.env
+**/.env.*
+artifacts/
+backups/
+test-results/
+playwright-report/
+coverage/
+tests/
+*.dump
+*.age
+*.zip

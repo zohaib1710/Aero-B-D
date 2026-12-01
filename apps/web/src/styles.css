@@ -1817,3 +1817,30 @@ tbody tr:hover {
     max-width: none;
   }
 }
+
+.stage-grid {
+  display: grid;
+  gap: 12px;
+}
+.stage-row {
+  display: grid;
+  grid-template-columns: minmax(0, 0.7fr) minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  min-width: 0;
+}
+.stage-row > strong {
+  grid-column: 1 / -1;
+  font-size: 0.875rem;
+}
+.stage-row > :last-child {
+  grid-column: 1 / -1;
+}
+.stage-row small {
+  font-size: 0.75rem;
+}
+.stage-row .money {
+  overflow-wrap: anywhere;
+}

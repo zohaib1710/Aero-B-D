@@ -1,3 +1,5 @@
+import { InstrumentFields } from '@/components/application-particulars';
+import type { InstrumentDetails } from '@aero-group/contracts';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
@@ -44,6 +46,20 @@ export function ReceivePayment() {
   const [term, setTerm] = useState(''),
     [saleId, setSaleId] = useState(search.get('sale_id') || '');
   const [values, setValues] = useState<Record<string, unknown>>({});
+  const [instrument, setInstrument] = useState<InstrumentDetails>({
+    not_applicable: [],
+    on_account_of: 'Installment payment',
+  });
+  useEffect(() => {
+    setInstrument((current) =>
+      ['Installment payment', 'Extra payment'].includes(current.on_account_of || '')
+        ? {
+            ...current,
+            on_account_of: values.purpose === 'extra' ? 'Extra payment' : 'Installment payment',
+          }
+        : current,
+    );
+  }, [values.purpose]);
   const debounced = useDebounced(values);
   const key = useRef({ hash: '', value: crypto.randomUUID() });
   const sales = useQuery({
@@ -62,6 +78,8 @@ export function ReceivePayment() {
       debounced.amount,
       debounced.purpose,
       debounced.received_on,
+      debounced.backdate_reason,
+      debounced.public_note,
     ],
     queryFn: ({ signal }) =>
       api<{
@@ -78,6 +96,8 @@ export function ReceivePayment() {
           amount: debounced.amount,
           purpose: debounced.purpose || 'ordinary',
           received_on: debounced.received_on,
+          backdate_reason: debounced.backdate_reason,
+          public_note: debounced.public_note,
         },
         signal,
       }),
@@ -100,6 +120,11 @@ export function ReceivePayment() {
       <div className="split-form">
         <section className="panel">
           <h2 className="mb-5">Find a sale</h2>
+          <InstrumentFields
+            mode={String(values.mode || 'cash')}
+            value={instrument}
+            onChange={setInstrument}
+          />
           <SearchBox
             value={term}
             onChange={setTerm}
@@ -168,12 +193,36 @@ export function ReceivePayment() {
                       ],
                     },
                     { name: 'received_on', label: 'Received date', type: 'date' },
+                    ...(String(values.received_on || businessDate()) < businessDate()
+                      ? [
+                          {
+                            name: 'backdate_reason',
+                            label: 'Reason for past received date',
+                            type: 'textarea' as const,
+                            wide: true,
+                          },
+                        ]
+                      : []),
                     {
-                      name: 'cheque_no',
-                      label: values.mode === 'mom' ? 'MoM reference' : 'Cheque / payment reference',
+                      name: 'public_note',
+                      label: 'Customer-facing payment note',
+                      type: 'textarea',
                       optional: true,
-                      hint: 'Required for cheque and MoM payments.',
+                      wide: true,
                     },
+                    ...(values.mode && values.mode !== 'cash'
+                      ? [
+                          {
+                            name: 'cheque_no',
+                            label:
+                              values.mode === 'mom'
+                                ? 'MoM reference'
+                                : 'Cheque / payment reference',
+                            optional: true,
+                            hint: 'Required for cheque and MoM payments.',
+                          },
+                        ]
+                      : []),
                   ]}
                   defaults={{
                     sale_id: Number(saleId),
@@ -183,6 +232,11 @@ export function ReceivePayment() {
                   }}
                   onValues={setValues}
                   submitDisabled={
+                    (!!values.mode &&
+                      values.mode !== 'cash' &&
+                      !(['bank', 'branch', 'instrument_date'] as const).every(
+                        (k) => instrument[k] || instrument.not_applicable.includes(k),
+                      )) ||
                     JSON.stringify(values) !== JSON.stringify(debounced) ||
                     preview.isFetching ||
                     !!preview.error ||
@@ -191,6 +245,8 @@ export function ReceivePayment() {
                   onSubmit={async (body) => {
                     await action.mutateAsync({
                       ...body,
+                      cheque_no: body.mode === 'cash' ? undefined : body.cheque_no,
+                      instrument_details: instrument,
                       expected_version: preview.data?.expected_version,
                       preview_token: preview.data?.preview_token,
                     });

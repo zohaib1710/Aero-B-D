@@ -1,5 +1,13 @@
 # Implementation and launch status
 
+> **Application packet release (1 December 2026):** all nine migrations, including `202612010005_application_packets.sql`, are applied to the configured Supabase project. Original records across 20 protected tables and recovery values reconciled unchanged; application-role access passed and the matching API returned readiness HTTP 200. Use the matching application build. See [application packet rollout and staff setup](APPLICATION-PACKETS.md). Earlier release notes below describe previous states.
+
+## Staged sales and issued documents - 1 December 2026
+
+Implemented backdated sales/payments with reasons and actual entry timestamps, historical sale rates, additive fixed discounts and half-point percentage rounding, snapshotted corner premiums, configurable payment stages, independent recurring frequencies, construction-event activation, and monthly principal dues. Sale/profile revisions retain paid history and offer editable replacement-plan shares. Draft/final customer documents preserve terms, notes, pricing, schedules and company identity; compact receipts retain customer-facing payment notes and their recorded terms reference.
+
+The final migration passed a read-only rehearsal: 2,357 rows copied into disposable PostgreSQL, all financial-table digests and non-cancelled balances reconciled, zero remote writes. Existing cancelled records are included in table preservation checks. The configured Supabase database has not received this migration. Administrators must review/publish terms and classify corner inventory separately before final document issuance and future premium pricing.
+
 ## Consistent form controls - 1 December 2026
 
 Dashboard, sale entry, Payments, customer schedules, Administration, authentication and action dialogs now share field styling through `Input`, `NativeSelect`, `Textarea`, `Field` and `SearchBox`. Dropdowns keep native browser behavior with the dashboard's muted arrow. Theme colors, 40px height, labels, hints, validation, read-only/disabled states and mobile text sizing are centralized. Filter toolbars align controls at their bottom edge and wrap on phones; form searches fill their panels. Receipt actions have room to wrap without overlapping adjacent cells. Financial rules, APIs and database records are unchanged.

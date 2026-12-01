@@ -1,3 +1,5 @@
+import { ApplicationParticulars } from '@/components/application-particulars';
+import type { ApplicationDetails } from '@aero-group/contracts';
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -39,6 +41,9 @@ export function CustomerEditor({
   customer?: Customer;
   onClose: () => void;
 }) {
+  const [application, setApplication] = useState<ApplicationDetails>(
+    customer?.application_details || { residential_address: customer?.address || '' },
+  );
   const lookups = useQuery({ queryKey: ['lookups'], queryFn: () => api<Lookups>('/lookups') });
   const action = useAction(
     (body: unknown) =>
@@ -57,8 +62,8 @@ export function CustomerEditor({
       numeric: true,
       options: lookups.data?.types.map((t) => ({ value: t.id, label: t.name })),
     },
-    { name: 'cnic', label: 'CNIC', nullable: true, placeholder: '42101-1234567-1' },
-    { name: 'phone', label: 'Phone', nullable: true },
+    { name: 'cnic', label: 'CNIC / NICOP', nullable: true, placeholder: '42101-1234567-1' },
+    { name: 'phone', label: 'Mobile number', nullable: true },
     {
       name: 'whatsapp',
       label: 'WhatsApp',
@@ -87,18 +92,22 @@ export function CustomerEditor({
       ) : lookups.error ? (
         <ErrorState error={lookups.error} />
       ) : (
-        <DynamicForm
-          schema={customerSchema}
-          fields={fields}
-          defaults={
-            customer ? { ...customer } : { type_id: lookups.data?.types[0]?.id, opt_out: false }
-          }
-          onSubmit={async (data) => {
-            await action.mutateAsync(data);
-            onClose();
-          }}
-          onCancel={onClose}
-        />
+        <>
+          <DynamicForm
+            schema={customerSchema}
+            fields={fields}
+            defaults={
+              customer ? { ...customer } : { type_id: lookups.data?.types[0]?.id, opt_out: false }
+            }
+            onSubmit={async (data) => {
+              await action.mutateAsync({ ...data, application_details: application });
+              onClose();
+            }}
+            onCancel={onClose}
+          >
+            <ApplicationParticulars value={application} onChange={setApplication} />
+          </DynamicForm>
+        </>
       )}
     </ActionDialog>
   );
@@ -223,6 +232,9 @@ export function CustomerProfile() {
           received: string;
           overdue_amount: string;
           fee_due: string;
+          due_this_month?: string;
+          earlier_unpaid?: string;
+          month_unpaid?: string;
         };
       }>(`/customers/${id}`),
   });
@@ -234,7 +246,7 @@ export function CustomerProfile() {
   const history = useQuery({
     queryKey: ['customer-history', id, tab, page],
     queryFn: () => api<Page<Record<string, unknown>>>(`/customers/${id}/${tab}?page=${page}`),
-    enabled: !['sales', 'schedule'].includes(tab),
+    enabled: !['sales', 'schedule', 'application'].includes(tab),
   });
   if (detail.isPending) return <Loading />;
   if (detail.error) return <ErrorState error={detail.error} retry={() => detail.refetch()} />;
@@ -315,6 +327,9 @@ export function CustomerProfile() {
           </div>
           <div className="summary-strip !mt-0">
             {[
+              ['Due this month', summary.due_this_month ?? '0'],
+              ['Earlier unpaid', summary.earlier_unpaid ?? '0'],
+              ['This month only', summary.month_unpaid ?? '0'],
               ['Principal balance', summary.balance],
               ['Principal recovered', summary.received],
               ['Overdue principal', summary.overdue_amount],
@@ -330,6 +345,7 @@ export function CustomerProfile() {
             <TabsList className="flex-wrap h-auto">
               <TabsTrigger value="sales">Sales & shops ({summary.sales})</TabsTrigger>
               <TabsTrigger value="schedule">Payment schedules</TabsTrigger>
+              <TabsTrigger value="application">Application particulars</TabsTrigger>
               <TabsTrigger value="receipts">Receipts</TabsTrigger>
               <TabsTrigger value="followups">Follow-ups</TabsTrigger>
               <TabsTrigger value="reminders">Reminders</TabsTrigger>
@@ -351,6 +367,39 @@ export function CustomerProfile() {
                   onPage={(p) => setSearch({ tab, page: String(p) })}
                 />
               )}
+            </TabsContent>
+            <TabsContent value="application" className="tabs-panel">
+              <section className="panel space-y-4">
+                <h2>Application particulars</h2>
+                <div className="form-grid">
+                  {Object.entries(c.application_details || {})
+                    .filter(([k]) => !['values', 'not_applicable'].includes(k))
+                    .map(([k, v]) => (
+                      <div key={k}>
+                        <small className="muted">{k.replaceAll('_', ' ')}</small>
+                        <p>
+                          {typeof v === 'boolean'
+                            ? v
+                              ? 'Yes'
+                              : 'No'
+                            : String(v || 'Not recorded')}
+                        </p>
+                      </div>
+                    ))}
+                  {Object.entries(c.application_details?.values || {}).map(([k, v]) => (
+                    <div key={k}>
+                      <small className="muted">{k.replaceAll('_', ' ')}</small>
+                      <p>{v || 'Not recorded'}</p>
+                    </div>
+                  ))}
+                  {c.application_details?.not_applicable?.map((k) => (
+                    <div key={k}>
+                      <small className="muted">{k.replaceAll('_', ' ')}</small>
+                      <p>N/A</p>
+                    </div>
+                  ))}
+                </div>
+              </section>
             </TabsContent>
             <TabsContent value="schedule" className="tabs-panel">
               <CustomerSchedules customer={Number(id)} />

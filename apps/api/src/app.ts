@@ -11,6 +11,7 @@ import customers from './modules/customers/router.js';
 import sales from './modules/sales/router.js';
 import payments from './modules/payments/router.js';
 import setup from './modules/setup/router.js';
+import staged from './modules/setup/staged.js';
 import admin from './modules/admin/router.js';
 import recovery from './modules/recovery/router.js';
 import assistant from './modules/assistant/router.js';
@@ -45,14 +46,14 @@ app.get(
     if (
       !(
         await query(
-          "SELECT 1 FROM app.schema_migrations WHERE name='202612010002_simple_sale_plans.sql'",
+          "SELECT 1 FROM app.schema_migrations WHERE name='202612010005_application_packets.sql'",
         )
       ).rowCount
     )
       throw new HttpError(
         503,
         'MIGRATION_REQUIRED',
-        'The simple-sale-plans database migration must be applied before this release is ready',
+        'The staged-sales database migration must be applied before this release is ready',
       );
     res.json({ ok: true });
   }),
@@ -101,6 +102,7 @@ app.use(
   sales,
   payments,
   setup,
+  staged,
   admin,
   recovery,
   assistant,

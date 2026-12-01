@@ -80,7 +80,11 @@ export function PaymentScheduleTable({
     {
       accessorKey: 'due_date',
       header: 'Due date',
-      cell: ({ row }) => <span className="whitespace-nowrap">{day(row.original.due_date)}</span>,
+      cell: ({ row }) => (
+        <span className="whitespace-nowrap">
+          {row.original.due_date ? day(row.original.due_date) : 'Awaiting work start'}
+        </span>
+      ),
     },
     ...(['amount', 'paid_amount', 'unpaid', 'fee_due'] as const).map((key, index) => ({
       accessorKey: key,

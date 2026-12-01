@@ -9,13 +9,16 @@ test('tenant sale form shows its fixed automatic discount and restores manual di
   await page.goto('/sales/new');
   await page.getByLabel('Customer', { exact: true }).selectOption('4');
   await page.getByLabel('Available shop', { exact: true }).selectOption('1');
-  await expect(page.getByText(/fixed and preapproved/)).toBeVisible();
+  await page.getByLabel('Allocation due date', { exact: true }).fill('2027-02-10');
+  await page.getByLabel('Confirmation due date', { exact: true }).fill('2027-03-10');
+  await page.getByLabel('Possession due date', { exact: true }).fill('2029-06-10');
+  await expect(page.getByText(/Fixed, preapproved Tanant/)).toBeVisible();
   await expect(page.getByLabel('Discount (%)')).toHaveAttribute('readonly', '');
   await page.getByLabel('Booking amount (PKR)', { exact: true }).fill('450000');
-  await expect(page.getByText('PKR 1,350,000', { exact: true })).toBeVisible();
+  await expect(page.getByText('PKR 1,350,000', { exact: true }).first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Create sale and record booking' })).toBeEnabled();
   await page.getByLabel('Available shop', { exact: true }).selectOption('2');
-  await expect(page.getByText(/Tenant sales are not allowed on 2nd Floor/)).toBeVisible();
+  await expect(page.getByText(/Tenant sales are not allowed on 2nd Floor/).first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Create sale and record booking' })).toBeDisabled();
   await page.getByLabel('Customer', { exact: true }).selectOption('1');
   await expect(page.getByLabel('Discount (%)')).toBeVisible();
@@ -131,7 +134,7 @@ test('top filters combine, clear, restore from URL, and preserve sorting and pag
   ).toBeVisible();
   await expect(
     page.getByRole('region', { name: 'Financial overview' }).getByText('PKR 0', { exact: true }),
-  ).toHaveCount(4);
+  ).toHaveCount(5);
   await expect(
     page.getByLabel('Filter by floor').getByRole('option', { name: 'Ground' }),
   ).toHaveCount(1);
@@ -247,6 +250,9 @@ test('sale creation and allocation previews use the live form contracts', async 
   await page.goto('/sales/new');
   await page.getByLabel('Customer', { exact: true }).selectOption('1');
   await page.getByLabel('Available shop', { exact: true }).selectOption('1');
+  await page.getByLabel('Allocation due date', { exact: true }).fill('2027-02-10');
+  await page.getByLabel('Confirmation due date', { exact: true }).fill('2027-03-10');
+  await page.getByLabel('Possession due date', { exact: true }).fill('2029-06-10');
   await page.getByLabel('Booking amount (PKR)', { exact: true }).fill('450000');
   await page.getByRole('button', { name: 'Create sale and record booking', exact: true }).click();
   await expect(page).toHaveURL(/\/sales\/1/);

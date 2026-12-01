@@ -15,32 +15,34 @@
     "typecheck": "npm run build -w @aero-group/contracts && npm run typecheck --workspaces --if-present",
     "test": "vitest run",
     "test:browser": "playwright test",
-    "format": "prettier --write apps packages tests scripts docs .github package.json",
-    "format:check": "prettier --check apps packages tests scripts docs .github package.json",
+    "format": "prettier --write api apps packages tests scripts docs .github package.json vercel.json",
+    "format:check": "prettier --check api apps packages tests scripts docs .github package.json vercel.json",
     "db:migrate": "node scripts/migrate.mjs",
     "db:import": "node scripts/import-legacy.mjs",
     "db:reconcile": "node scripts/reconcile.mjs",
+    "db:rehearse-staged": "node scripts/rehearse-staged.mjs",
     "db:rehearse-flexible": "node scripts/rehearse-flexible.mjs",
     "db:populate-test": "node scripts/populate-test-sales.mjs",
     "staff:bootstrap": "node scripts/bootstrap-admin.mjs",
     "release": "node scripts/package-release.mjs"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.81.1",
+    "@vercel/functions": "^3.12.0",
     "dotenv": "^16.6.1",
-    "pg": "^8.16.3",
-    "@supabase/supabase-js": "^2.81.1"
+    "pg": "^8.16.3"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.11.0",
     "@electric-sql/pglite": "^0.3.14",
     "@playwright/test": "^1.56.1",
-    "@axe-core/playwright": "^4.11.0",
     "@types/node": "^24.10.1",
     "@types/pg": "^8.15.6",
+    "archiver": "^8.0.0",
     "concurrently": "^9.2.1",
     "prettier": "^3.6.2",
     "typescript": "^5.9.3",
-    "vitest": "^5.1.2",
-    "archiver": "^8.0.0"
+    "vitest": "^5.1.2"
   },
   "engines": {
     "node": ">=24"

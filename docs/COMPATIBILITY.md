@@ -1,12 +1,16 @@
 # Financial compatibility contract
 
+## Staged sales update - 1 December 2026
+
+The current release supersedes the simple weighted monthly plan for new entries. It adds dated sales/payments, staged obligations, independent recurring frequencies, exact additional amount discounts, percentage half-point rounding, optional corner premiums, construction activation, monthly dues, and immutable customer documents. Existing financial records remain unchanged. See [current rules and API](FLEXIBLE-SALES.md). Migration `202612010003_staged_sales.sql` is pending; it was rehearsed against a read-only copy with no remote writes. Earlier sections below describe historical release behavior.
+
 ## Schedule and receipt presentation update
 
 Current sale/customer schedule tables and PDFs share authorized effective obligations and all-selection totals; explicit version downloads retain snapshot semantics. Pending funds remain unapplied. Receipt presentation changes do not alter allocation, price, schedule, status or fee rules. No migration or live financial writes are required. Existing cancelled-sale editing restrictions remain; authorized historical version/receipt downloads continue.
 
-## Simplified sale plans - 1 December 2026
+## Earlier simple-plan release (superseded) - 1 December 2026
 
-New sales use booking amount, discount, months, None/Quarterly/Semiannual, and payment method. Quarterly/semiannual means one double-sized installment every third/sixth month within the chosen period. There is no editable base price. Ongoing per-sale discount and remaining-plan changes live in customer profiles; arbitrary amounts received are recorded under Payments. Public APIs reject base-price overrides and custom schedule groups. See [current contracts and rules](FLEXIBLE-SALES.md).
+New sales use booking amount, discount, months, None/Quarterly/Semiannual, and payment method. Quarterly/semiannual means one double-sized installment every third/sixth month within the chosen period. There is no editable base price. Ongoing per-sale discount and remaining-plan changes live in customer profiles; arbitrary amounts received are recorded under Payments. Public APIs reject base-price overrides and custom schedule groups. These earlier defaults are superseded by the [current staged-sale rules](FLEXIBLE-SALES.md).
 
 This release requires `202612010001_flexible_sales.sql` and `202612010002_simple_sale_plans.sql`. Both were applied to the configured Supabase project on 1 December 2026 after a successful disposable rehearsal. The operator confirmed that sale 19's paid schedule was correct; its receipt allocations were reconciled separately with their original rows preserved in the audit log. All three sale balances and existing receipt/schedule values were verified unchanged. Runtime grants were updated. No database backup was created, as requested.
 
@@ -38,3 +42,7 @@ Any correction to these rules requires a separate migration, fixtures and financ
 Supabase identity, consistent officer permissions, staff administration, profile presentation, pagination, decimal-string API contracts, idempotent receipt submissions, explicit Pakistan business time, audit actors and reliable reminder processing. SMS/WhatsApp now record `simulated` rather than claiming delivery; email is a new optional customer channel. Historical dates and timestamps are retained.
 
 Version 1 JavaScript and its destructive test helpers are archived reference only. The old helper throws before importing any database module, even if invoked directly. `npm test` does not execute `test/` or truncate any configured database.
+
+## Application packet update ? 1 December 2026
+
+See [application packets](APPLICATION-PACKETS.md) for new profile/application, inventory, receipt metadata, readiness/issuance contracts and deployment requirements. This release adds completeness gating for new sales and independent, snapshotted road-facing pricing. Existing financial history and issued version-1 snapshots remain unchanged. Terms and the Urdu footer do not automate discount withdrawal or change cancellation/refund policies.

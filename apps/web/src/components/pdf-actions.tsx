@@ -43,7 +43,7 @@ export function PageExport() {
   }
   if (parts[0] === 'sales' && /^\d+$/.test(parts[1] || '')) {
     const tab = String(filters.tab || 'schedule');
-    if (tab === 'schedule') return null;
+    if (['schedule', 'documents'].includes(tab)) return null;
     kind =
       tab === 'receipts'
         ? 'sale-receipts'

@@ -1,3 +1,5 @@
+import { agreedBooking } from './packets.js';
+import { Decimal } from 'decimal.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import {
@@ -27,6 +29,7 @@ import { pdfMoney, pdfDate } from './receipt.js';
 const router = Router();
 const kinds = [
   'receipt',
+  'sale-agreement',
   'sale-receipts',
   'schedule',
   'customer-schedule',
@@ -68,6 +71,102 @@ export async function reportData(
       .map(([k, v]) => `${k}: ${v}`)
       .join(' · ') || 'All permitted matching records';
   const report: Report = { title: '', scope, columns: [], rows: [] };
+  if (kind === 'sale-agreement') {
+    const sale = id.parse(input.sale_id);
+    await assertAccess(staff, sale);
+    let snapshot: any, document: any;
+    if (input.document_id !== undefined) {
+      document = (
+        await query('SELECT * FROM sale_documents WHERE id=$1 AND sale_id=$2', [
+          id.parse(input.document_id),
+          sale,
+        ])
+      ).rows[0];
+      if (!document) throw new HttpError(404, 'NOT_FOUND', 'Sale document not found');
+      snapshot = document.snapshot;
+    } else {
+      const row = (
+        await query(
+          `SELECT (to_jsonb(s)||jsonb_build_object('list_price',s.list_price::text,'original_property_price',s.original_property_price::text,'net_price',s.net_price::text,'discount_pct',s.discount_pct::text,'additional_discount_amount',s.additional_discount_amount::text,'corner_premium_amount',s.corner_premium_amount::text,'corner_premium_pct',s.corner_premium_pct::text,'pricing_rate',s.pricing_rate::text,'road_facing_amount',s.road_facing_amount::text,'road_facing_pct',s.road_facing_pct::text)) sale,(to_jsonb(c)||jsonb_build_object('customer_type',(SELECT name FROM customer_types WHERE id=c.type_id))) customer,(to_jsonb(sh)||jsonb_build_object('area_sqft',sh.area_sqft::text,'rate_per_sqft',sh.rate_per_sqft::text)) shop,f.name floor FROM sales s JOIN customers c ON c.id=s.customer_id JOIN shops sh ON sh.id=s.shop_id JOIN floors f ON f.id=sh.floor_id WHERE s.id=$1`,
+          [sale],
+        )
+      ).rows[0];
+      snapshot = {
+        template_version: 2,
+        generated_at: new Date().toISOString(),
+        agreed_booking_amount: await agreedBooking(sale),
+        ...row,
+        company: (await query('SELECT * FROM business_profile WHERE id')).rows[0],
+        terms:
+          (await query('SELECT * FROM terms_versions ORDER BY published DESC,id DESC LIMIT 1'))
+            .rows[0] ?? {},
+        schedule: (await currentSchedule(staff, row.customer.id, sale)).items,
+      };
+    }
+    if (document?.template_version === 2 || snapshot.template_version === 2) {
+      report.title = 'Aero City Centre application packet';
+      report.company = snapshot.company;
+      report.packet = {
+        snapshot,
+        id: document?.id,
+        version: document?.version,
+        cancelled:
+          (await query('SELECT status FROM sales WHERE id=$1', [sale])).rows[0].status ===
+          'cancelled',
+      };
+      return report;
+    }
+    const s = snapshot.sale,
+      terms = snapshot.terms || {},
+      c = snapshot.customer;
+    report.title = document ? 'Sale / booking document' : 'DRAFT — Sale / booking document';
+    report.customerDocument = true;
+    report.identity = `${document ? 'Document #' + document.id + ' · Version ' + document.version : 'Unissued draft'} · Sale #${sale} · Schedule version ${document?.sale_revision ?? s.revision}`;
+    const currentStatus = (await query('SELECT status FROM sales WHERE id=$1', [sale])).rows[0]
+      .status;
+    if (currentStatus === 'cancelled') report.title = 'CANCELLED - ' + report.title;
+    report.company = snapshot.company;
+    report.summary = [
+      ...(currentStatus === 'cancelled'
+        ? ['Cancelled sale - this saved document is retained as history, not an active booking.']
+        : []),
+      `Customer #${c.id}: ${c.name}`,
+      `CNIC: ${c.cnic || 'Not recorded'} · Contact: ${c.phone || 'Not recorded'}`,
+      `Shop ${snapshot.shop.shop_no} · ${snapshot.floor} · Area: ${snapshot.shop.area_sqft} sq ft`,
+      `Booking date: ${pdfDate(s.sold_on)} · Rate per sq ft: ${s.pricing_rate ? pdfMoney(s.pricing_rate) : 'Historical rate not recorded'}`,
+      `Original property price: ${pdfMoney(s.list_price)} · Percentage discount: ${s.discount_pct}%`,
+      `Percentage discount amount: ${pdfMoney(new Decimal(s.original_property_price || s.list_price).mul(s.discount_pct).div(100).toFixed(2))} · Additional discount: ${pdfMoney(s.additional_discount_amount || 0)}`,
+      `Corner premium: ${pdfMoney(s.corner_premium_amount || 0)} · Final property price: ${pdfMoney(s.net_price)}`,
+      `Terms version: ${terms.id ?? 'Not recorded'}${document ? ' · Issued ' + pdfDate(document.created_at, true) + ' (Pakistan time)' : ' · DRAFT: not issued; terms require publication before final issuance.'}`,
+    ];
+    report.columns = [
+      col('payment', 'Payment'),
+      col('due_date', 'Due date'),
+      col('amount', 'Principal', true),
+      col('paid_amount', 'Paid', true),
+      col('unpaid', 'Remaining', true),
+    ];
+    report.rows = (snapshot.schedule || []).map((r: any) => ({
+      ...r,
+      payment: paymentLabel(r),
+      due_date: r.due_date ? pdfDate(r.due_date) : 'Awaiting work start',
+      unpaid: r.unpaid ?? new Decimal(r.amount).minus(r.paid_amount || 0).toFixed(2),
+    }));
+    report.notes = [
+      document
+        ? 'Payment figures are the saved position when this document was issued. Outstanding late fees are separate from property principal.'
+        : 'Current payment position in an unissued draft. Outstanding late fees are separate from property principal.',
+      ...(s.public_notes ? ['Sale notes: ' + s.public_notes] : []),
+    ];
+    report.sections = [
+      ...(terms.notes ? [{ title: 'Payment schedule notes', body: terms.notes }] : []),
+      {
+        title: document ? 'Terms and conditions' : 'DRAFT terms and conditions',
+        body: terms.body || 'No terms have been recorded.',
+      },
+    ];
+    return report;
+  }
   if (kind === 'sale-receipts') {
     const sale = id.parse(input.sale_id);
     await assertAccess(staff, sale);
@@ -94,7 +193,7 @@ export async function reportData(
     const record = id.parse(input.receipt_id);
     const r = (
       await query(
-        `SELECT r.*,c.name customer,sh.shop_no,f.name floor,entered.name entered_by,confirmed.name confirmation_actor,
+        `SELECT r.*,c.name customer,c.application_details,sh.dimensions,sh.area_sqft,sh.shop_no,f.name floor,entered.name entered_by,confirmed.name confirmation_actor,
       COALESCE((SELECT sum(a.amount) FROM receipt_allocations a WHERE a.receipt_id=r.id AND a.installment_id IS NOT NULL),0)::text principal,
       COALESCE((SELECT sum(a.amount) FROM receipt_allocations a WHERE a.receipt_id=r.id AND a.fee_id IS NOT NULL),0)::text fees
       FROM receipts r JOIN sales s ON s.id=r.sale_id JOIN customers c ON c.id=s.customer_id JOIN shops sh ON sh.id=s.shop_id
@@ -124,9 +223,13 @@ export async function reportData(
     report.receipt = {
       id: r.id,
       sale_id: r.sale_id,
-      customer: r.customer,
-      shop_no: r.shop_no,
-      floor: r.floor,
+      customer: r.identity_snapshot?.customer?.name ?? (r.identity_snapshot ? '' : r.customer),
+      father_husband_name: r.identity_snapshot?.customer?.application_details?.father_husband_name,
+      dimensions: r.identity_snapshot?.shop?.dimensions,
+      area_sqft: r.identity_snapshot?.shop?.area_sqft,
+      instrument_details: r.instrument_details,
+      shop_no: r.identity_snapshot?.shop?.shop_no ?? r.shop_no,
+      floor: r.identity_snapshot?.floor ?? r.floor,
       amount: r.amount,
       received_on: r.received_on,
       mode: r.mode,
@@ -140,6 +243,9 @@ export async function reportData(
       confirmed_by: r.confirmation_actor,
       confirmed_at: r.confirmed_at,
       legacy_company: !report.company,
+      legacy_identity: !r.identity_snapshot,
+      public_note: r.public_note,
+      terms_reference: `Sale #${r.sale_id}${r.sale_document_id ? ' · Sale document #' + r.sale_document_id : ''}${r.terms_version_id ? ' · Terms version #' + r.terms_version_id : ' · Terms version not recorded; refer to the sale document.'}`,
     };
     return report;
   }
@@ -175,7 +281,7 @@ export async function reportData(
         .map((r: Record<string, unknown>) => ({
           ...r,
           payment: paymentLabel(r as unknown as { kind: string; seq: number; retired?: boolean }),
-          due_date: pdfDate(r.due_date),
+          due_date: r.due_date ? pdfDate(r.due_date) : 'Awaiting work start',
         }));
       report.summary = [
         `Net price: ${pdfMoney(v.price.net_price)} - Discount: ${v.price.discount_pct}%`,
@@ -216,7 +322,7 @@ export async function reportData(
       ...r,
       shop: `${r.shop_no} / #${r.sale_id} / v${r.revision}`,
       payment: paymentLabel(r),
-      due_date: pdfDate(r.due_date),
+      due_date: r.due_date ? pdfDate(r.due_date) : 'Awaiting work start',
     }));
     report.summary = [
       `Principal scheduled: ${pdfMoney(data.totals.scheduled)} - Principal paid: ${pdfMoney(data.totals.paid)}`,
@@ -297,6 +403,7 @@ export async function reportData(
       col('net_price', 'Net price', true),
       col('received', 'Principal received', true),
       col('balance', 'Principal balance', true),
+      col('due_this_month', 'Due this month', true),
       col('fee_due', 'Fees', true),
     ];
     report.rows = (await all((p) => saleList({ ...page, page: p }, filters, staff))).map((r) => ({
@@ -425,7 +532,7 @@ router.get(
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader(
       'Content-Disposition',
-      `${req.query.download === 'true' ? 'attachment' : 'inline'}; filename="aero-group-${kind}${report.receipt ? `-${report.receipt.id}` : ''}.pdf"`,
+      `${req.query.download === 'true' ? 'attachment' : 'inline'}; filename="aero-group-${kind}${report.receipt ? `-${report.receipt.id}` : report.packet ? `-sale-${report.packet.snapshot.sale.id}${report.packet.version ? '-v' + report.packet.version : '-preview'}` : ''}.pdf"`,
     );
     doc.on('error', () => res.destroy());
     res.on('close', () => doc.destroy());

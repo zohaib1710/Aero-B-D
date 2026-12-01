@@ -165,8 +165,17 @@ router.post(
     const s = shopSchema.parse(req.body);
     return (
       await query(
-        'INSERT INTO shops(shop_no,floor_id,area_sqft,rate_per_sqft) VALUES($1,$2,$3,$4) RETURNING *',
-        [s.shop_no, s.floor_id, s.area_sqft, s.rate_per_sqft],
+        'INSERT INTO shops(shop_no,floor_id,area_sqft,rate_per_sqft,is_corner,corner_premium_pct,dimensions,is_road_facing) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *',
+        [
+          s.shop_no,
+          s.floor_id,
+          s.area_sqft,
+          s.rate_per_sqft,
+          s.is_corner ?? null,
+          s.corner_premium_pct ?? 10,
+          s.dimensions ?? null,
+          s.is_road_facing ?? null,
+        ],
       )
     ).rows[0];
   }, 201),
@@ -204,9 +213,31 @@ router.patch(
     await financialLock();
     const s = (await query('SELECT status FROM shops WHERE id=$1 FOR UPDATE', [record])).rows[0];
     if (!s) throw new HttpError(404, 'NOT_FOUND', 'Shop not found');
-    if (s.status !== 'available' && Object.keys(d).some((k) => k !== 'rate_per_sqft'))
+    if (
+      s.status !== 'available' &&
+      Object.keys(d).some(
+        (k) =>
+          ![
+            'rate_per_sqft',
+            'is_corner',
+            'corner_premium_pct',
+            'dimensions',
+            'is_road_facing',
+          ].includes(k),
+      )
+    )
       throw new HttpError(400, 'SHOP_BOOKED', 'Only available shops can be edited');
-    if (d.rate_per_sqft !== undefined) {
+    if (
+      Object.keys(d).some((k) =>
+        [
+          'rate_per_sqft',
+          'is_corner',
+          'corner_premium_pct',
+          'dimensions',
+          'is_road_facing',
+        ].includes(k),
+      )
+    ) {
       const reason = z.string().trim().min(3).max(1000).parse(req.body.reason);
       await query("SELECT set_config('app.change_reason',$1,true)", [reason]);
     }
@@ -247,6 +278,29 @@ router.put(
       })
       .parse(req.body);
     return update('settings', z.string().max(100).parse(req.params.key), { value });
+  }),
+);
+router.get(
+  '/document-pricing-settings',
+  endpoint(async () => (await query('SELECT * FROM document_pricing_settings WHERE id')).rows[0]),
+);
+router.put(
+  '/document-pricing-settings',
+  managers,
+  endpoint(async (req) => {
+    const p = z
+      .object({
+        road_facing_direction: z.enum(['premium', 'discount']),
+        road_facing_pct: z.coerce.number().min(0).max(100),
+      })
+      .strict()
+      .parse(req.body);
+    return (
+      await query(
+        'UPDATE document_pricing_settings SET road_facing_direction=$1,road_facing_pct=round($2::numeric*2)/2 WHERE id RETURNING *',
+        [p.road_facing_direction, p.road_facing_pct],
+      )
+    ).rows[0];
   }),
 );
 export default router;

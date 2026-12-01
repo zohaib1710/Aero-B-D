@@ -35,243 +35,260 @@ export interface ReceiptDocument {
   confirmed_by: string | null;
   confirmed_at: string | null;
   legacy_company: boolean;
+  legacy_identity?: boolean;
+  public_note?: string;
+  terms_reference?: string;
+  father_husband_name?: string;
+  dimensions?: string;
+  area_sqft?: string;
+  instrument_details?: {
+    bank?: string;
+    branch?: string;
+    instrument_date?: string;
+    on_account_of?: string;
+    not_applicable?: string[];
+  };
 }
-export function renderReceipt(receipt: ReceiptDocument, companyInput?: Record<string, unknown>) {
-  const company = { ...business, ...companyInput };
-  const valid = receipt.status === 'CONFIRMED';
-  const pending = receipt.status === 'PENDING CONFIRMATION';
+export function amountInWords(value: string): string {
+  const small = [
+    'zero',
+    'one',
+    'two',
+    'three',
+    'four',
+    'five',
+    'six',
+    'seven',
+    'eight',
+    'nine',
+    'ten',
+    'eleven',
+    'twelve',
+    'thirteen',
+    'fourteen',
+    'fifteen',
+    'sixteen',
+    'seventeen',
+    'eighteen',
+    'nineteen',
+  ];
+  const tens = [
+    '',
+    '',
+    'twenty',
+    'thirty',
+    'forty',
+    'fifty',
+    'sixty',
+    'seventy',
+    'eighty',
+    'ninety',
+  ];
+  const words = (n: number): string =>
+    n < 20
+      ? small[n]
+      : n < 100
+        ? tens[Math.floor(n / 10)] + (n % 10 ? ' ' + small[n % 10] : '')
+        : small[Math.floor(n / 100)] + ' hundred' + (n % 100 ? ' ' + words(n % 100) : '');
+  const [whole, fraction] = new Decimal(value).toFixed(2).split('.');
+  let n = BigInt(whole);
+  const parts: string[] = [];
+  for (const [unit, scale] of [
+    ['trillion', 1000000000000n],
+    ['billion', 1000000000n],
+    ['million', 1000000n],
+    ['thousand', 1000n],
+  ] as const) {
+    if (n >= scale) {
+      parts.push(words(Number(n / scale)) + ' ' + unit);
+      n %= scale;
+    }
+  }
+  if (n || !parts.length) parts.push(words(Number(n)));
+  const text =
+    parts.join(' ') +
+    (whole === '1' ? ' rupee' : ' rupees') +
+    (Number(fraction) ? ' and ' + words(Number(fraction)) + ' paisa' : '') +
+    ' only';
+  return text[0].toUpperCase() + text.slice(1);
+}
+export function renderReceipt(r: ReceiptDocument, companyInput?: Record<string, unknown>) {
+  const company = { ...business, ...companyInput },
+    valid = r.status === 'CONFIRMED',
+    pending = r.status === 'PENDING CONFIRMATION';
   const title = valid
     ? 'Payment receipt'
     : pending
       ? 'Pending confirmation acknowledgment'
-      : 'Payment acknowledgment';
+      : 'INVALIDATED PAYMENT — ' + r.status;
   const doc = new PDFDocument({
     size: 'A4',
-    margins: { top: 155, bottom: 55, left: 42, right: 42 },
+    margin: 36,
     bufferPages: true,
-    info: { Title: `${title} #${receipt.id}`, Author: 'Aero Group' },
+    info: { Title: `${title} #${r.id}`, Author: 'Aero Group' },
   });
   doc.registerFont('Inter', require.resolve('@fontsource/inter/files/inter-latin-400-normal.woff'));
-  doc.registerFont(
-    'InterBold',
-    require.resolve('@fontsource/inter/files/inter-latin-600-normal.woff'),
-  );
-  const width = doc.page.width - 84;
-  const header = () => {
-    doc.rect(0, 0, doc.page.width, 8).fill('#005288');
-    doc.rect(0, 8, doc.page.width, 2).fill('#C5AA02');
+  doc.registerFont('Bold', require.resolve('@fontsource/inter/files/inter-latin-600-normal.woff'));
+  const width = 523;
+  let continuation = false;
+  function header() {
+    doc.rect(0, 0, 595, 6).fill('#005288');
+    doc.rect(0, 6, 595, 2).fill('#C5AA02');
     doc.image(
       fileURLToPath(new URL('../../../../web/public/brand/logo.png', import.meta.url)),
-      42,
-      25,
-      { fit: [53, 55] },
+      36,
+      18,
+      { fit: [37, 39] },
     );
-    doc
-      .font('InterBold')
-      .fontSize(19)
-      .fillColor('#005288')
-      .text('Aero Group', 110, 26, { width: width - 68 });
+    doc.font('Bold').fontSize(17).fillColor('#005288').text('Aero Group', 84, 18, { width: 475 });
     doc
       .font('Inter')
-      .fontSize(9)
+      .fontSize(6.5)
       .fillColor('#334155')
-      .text(String(company.organization), 110, 51, { width: width - 68 });
-    doc
-      .fontSize(7.5)
       .text(
-        [company.address, `${company.email} · ${company.phone} · ${company.mobile}`].join('\n'),
-        110,
-        67,
-        { width: width - 68 },
+        `${company.organization}\n${company.address}\n${company.email} | ${company.phone} | ${company.mobile}`,
+        84,
+        39,
+        { width: 475 },
       );
-    const divider = Math.max(110, doc.y + 10);
     doc
-      .moveTo(42, divider)
-      .lineTo(doc.page.width - 42, divider)
-      .strokeColor('#C5AA02')
-      .stroke();
-    doc
-      .font('InterBold')
-      .fontSize(13)
-      .fillColor('#0f172a')
-      .text(title, 42, divider + 13, { width });
+      .font('Bold')
+      .fontSize(12)
+      .fillColor(valid ? '#005288' : pending ? '#854d0e' : '#991b1b')
+      .text(title + (continuation ? ' — continuation' : ''), 36, 78, { width });
     doc
       .font('Inter')
       .fontSize(8)
-      .fillColor('#475569')
-      .text(`Receipt #${receipt.id} · Sale #${receipt.sale_id}`, 42, doc.y + 5, { width });
-    doc.y += 17;
-    doc.page.margins.top = doc.y;
-  };
-  header();
-  doc.on('pageAdded', header);
-  const ensure = (height: number) => {
-    if (doc.y + height > doc.page.height - 65) doc.addPage();
-  };
-  // Customer fields can be unusually long. Split across labelled continuation pages rather than clipping.
-  const field = (label: string, raw: unknown) => {
-    let value = raw === null || raw === undefined || raw === '' ? 'Not provided' : String(raw);
-    let continuation = false;
-    while (value.length) {
-      ensure(48);
-      doc
-        .font('InterBold')
-        .fontSize(8)
-        .fillColor('#64748b')
-        .text(label + (continuation ? ' (continued)' : ''), 42, doc.y, { width });
-      const top = doc.y + 4,
-        available = doc.page.height - 70 - top;
-      doc.font('Inter').fontSize(10);
-      let count = value.length;
-      if (doc.heightOfString(value, { width }) > available) {
-        let low = 1,
-          high = value.length;
-        while (low < high) {
-          const mid = Math.ceil((low + high) / 2);
-          if (doc.heightOfString(value.slice(0, mid), { width }) <= available) low = mid;
-          else high = mid - 1;
-        }
-        count = low;
-      }
-      doc.fillColor('#0f172a').text(value.slice(0, count), 42, top, { width });
-      value = value.slice(count);
-      doc.y += 13;
-      if (value.length) {
-        continuation = true;
-        doc.addPage();
-      }
-    }
-  };
-  const statusY = doc.y;
-  doc
-    .roundedRect(42, statusY, width, 28, 5)
-    .fill(valid ? '#eaf5ef' : pending ? '#fff6df' : '#fce8e8');
-  doc
-    .font('InterBold')
-    .fontSize(10)
-    .fillColor(valid ? '#166534' : pending ? '#854d0e' : '#991b1b')
-    .text(receipt.status, 54, statusY + 8, { width: width - 24 });
-  doc.y = statusY + 43;
-  field('Customer', receipt.customer);
-  field('Property', `Shop ${receipt.shop_no} · ${receipt.floor} · Sale #${receipt.sale_id}`);
-  ensure(83);
-  const amountY = doc.y;
-  doc.roundedRect(42, amountY, width, 70, 7).fill('#005288');
-  doc
-    .font('Inter')
-    .fontSize(9)
-    .fillColor('#dbeafe')
-    .text(valid ? 'AMOUNT RECEIVED' : 'PAYMENT ENTRY AMOUNT', 56, amountY + 12, {
-      width: width - 28,
-    });
-  doc
-    .font('InterBold')
-    .fontSize(23)
-    .fillColor('white')
-    .text(pdfMoney(receipt.amount), 56, amountY + 30, { width: width - 28 });
-  doc.y = amountY + 87;
-  field(
-    'Payment details',
-    `${pdfDate(receipt.received_on)} · ${receipt.mode === 'mom' ? 'MoM' : receipt.mode === 'bank' ? 'Bank transfer' : receipt.mode.charAt(0).toUpperCase() + receipt.mode.slice(1)} · ${receipt.purpose}`,
-  );
-  if (receipt.reference)
-    field(
-      receipt.mode === 'mom'
-        ? 'MoM reference'
-        : receipt.mode === 'cheque'
-          ? 'Cheque number'
-          : 'Reference',
-      receipt.reference,
-    );
-  if (valid) {
-    ensure(85);
-    doc
-      .font('InterBold')
-      .fontSize(8)
-      .fillColor('#64748b')
-      .text('PAYMENT ALLOCATION', 42, doc.y, { width });
-    doc.y += 6;
-    for (const [label, value] of [
-      ['Property principal', receipt.principal],
-      ['Late fees', receipt.fees],
-      ['Unallocated advance', receipt.advance],
-    ]) {
-      const y = doc.y;
-      doc
-        .font('Inter')
-        .fontSize(9)
-        .fillColor('#334155')
-        .text(label, 42, y, { width: width / 2 });
-      doc
-        .font('InterBold')
-        .fillColor('#0f172a')
-        .text(pdfMoney(value), 42 + width / 2, y, { width: width / 2, align: 'right' });
-      doc.y = y + 18;
-    }
-  } else {
-    field(
-      'Payment validity',
-      pending
-        ? 'Funds have not been confirmed or applied. This acknowledgment is not a confirmed payment receipt.'
-        : 'This payment has been invalidated and is not a valid receipt of funds.',
-    );
+      .fillColor('#334155')
+      .text(`Receipt No. ${r.id} | Date: ${pdfDate(r.received_on)} | Sale #${r.sale_id}`, 36, 99, {
+        width,
+      });
+    doc.y = 117;
+    doc.page.margins.top = 117;
   }
-  ensure(75);
-  doc.y += 8;
+  header();
+  doc.on('pageAdded', () => {
+    continuation = true;
+    header();
+  });
+  const line = (label: string, value: unknown) => {
+    if (doc.y + 30 > doc.page.height - 65) doc.addPage();
+    doc
+      .font('Inter')
+      .fontSize(8.5)
+      .fillColor('#0f172a')
+      .text(label + ': ' + String(value ?? ''), 36, doc.y, { width, lineGap: 2 });
+    const y = doc.y + 3;
+    doc.moveTo(36, y).lineTo(559, y).strokeColor('#cbd5e1').lineWidth(0.5).stroke();
+    doc.y = y + 6;
+  };
+  line('Received with thanks from Mr./Mrs./Miss', r.customer);
+  line('S/o W/o D/o', r.father_husband_name);
+  line('The sum of Rupees', amountInWords(r.amount).replace(/ rupees?\b/, ''));
+  const details = r.instrument_details || {},
+    detail = (key: 'bank' | 'branch' | 'instrument_date') =>
+      details.not_applicable?.includes(key)
+        ? 'N/A'
+        : key === 'instrument_date' && details[key]
+          ? pdfDate(details[key])
+          : details[key] || '';
+  line(
+    'By',
+    `${r.mode === 'mom' ? 'MoM' : r.mode === 'bank' ? 'Bank transfer' : r.mode === 'cash' ? 'Cash' : 'Cheque'}${r.reference ? ' | Reference: ' + r.reference : ''}${r.mode !== 'cash' ? ' | Instrument dated: ' + detail('instrument_date') : ''}`,
+  );
+  if (r.mode !== 'cash') line('Drawn on Bank / Branch', `${detail('bank')} / ${detail('branch')}`);
+  line(
+    'On account of',
+    details.on_account_of ||
+      (r.purpose === 'booking'
+        ? 'Booking'
+        : r.purpose === 'extra'
+          ? 'Extra payment'
+          : 'Installment payment'),
+  );
+  line(
+    'Shop/Office No. / Size / Area / Floor',
+    `${r.shop_no} / ${r.dimensions || ''} / ${r.area_sqft || ''} sq ft / ${r.floor}`,
+  );
+  const y = doc.y;
+  doc.font('Bold').fontSize(15).fillColor('#005288').text(pdfMoney(r.amount), 36, y, { width });
+  doc.y = y + 25;
   doc
     .font('Inter')
-    .fontSize(8)
-    .fillColor('#475569')
-    .text(`Recorded by: ${receipt.entered_by || 'Not recorded'}`, 42, doc.y, { width });
-  if (receipt.confirmed_at)
-    doc.text(
-      `Confirmed by: ${receipt.confirmed_by || 'Not recorded'} · ${pdfDate(receipt.confirmed_at, true)} (Pakistan time)`,
-      42,
-      doc.y + 5,
+    .fontSize(7)
+    .fillColor(valid ? '#334155' : '#991b1b')
+    .text(
+      valid
+        ? `Principal ${pdfMoney(r.principal)} | Fees ${pdfMoney(r.fees)} | Unallocated advance ${pdfMoney(r.advance)}`
+        : pending
+          ? 'Funds have not been confirmed or applied. This is not a confirmed payment receipt.'
+          : 'This payment is invalidated. This document is not a valid receipt of funds.',
+      36,
+      doc.y,
       { width },
     );
-  ensure(50);
-  const signatureY = doc.y + 27;
+  doc.y += 7;
+  if (r.public_note) line('Payment note', r.public_note);
+  if (r.mode === 'cheque' || r.mode === 'mom') {
+    doc
+      .fontSize(7)
+      .text('(Receipt valid subject to realization of instrument)', 36, doc.y, { width });
+    doc.y += 7;
+  }
+  if (doc.y + 55 > doc.page.height - 60) doc.addPage();
+  const signature = doc.y + 25;
   doc
-    .moveTo(42, signatureY)
-    .lineTo(42 + width * 0.43, signatureY)
-    .strokeColor('#94a3b8')
-    .stroke();
-  doc
-    .moveTo(42 + width * 0.57, signatureY)
-    .lineTo(42 + width, signatureY)
+    .moveTo(36, signature)
+    .lineTo(242, signature)
+    .moveTo(352, signature)
+    .lineTo(559, signature)
+    .strokeColor('#64748b')
     .stroke();
   doc
     .font('Inter')
-    .fontSize(8)
-    .text('Authorized signature', 42, signatureY + 7, { width: width * 0.43 });
-  doc.text('Customer signature', 42 + width * 0.57, signatureY + 7, { width: width * 0.43 });
-  doc.y = signatureY + 30;
-  if (receipt.legacy_company) {
-    ensure(35);
+    .fontSize(7)
+    .fillColor('#334155')
+    .text('Customer signature', 36, signature + 5, { width: 205 })
+    .text('Authorized signature', 352, signature + 5, { width: 207 });
+  doc.y = signature + 20;
+  doc
+    .fontSize(6.5)
+    .text(
+      `Recorded by: ${r.entered_by || ''}${r.confirmed_at ? ' | Confirmed by: ' + (r.confirmed_by || '') + ' on ' + pdfDate(r.confirmed_at, true) : ''}`,
+      36,
+      doc.y,
+      { width },
+    );
+  if (r.legacy_company || r.legacy_identity)
     doc
-      .fontSize(7)
+      .fontSize(6)
       .text(
-        'Historical receipt: current company details are shown because original letterhead details were not recorded.',
-        42,
-        doc.y,
+        [
+          r.legacy_company
+            ? 'Legacy receipt: original letterhead details were not recorded; current company details are shown.'
+            : '',
+          r.legacy_identity
+            ? 'Historical receipt: current customer/property details are used where originals were not recorded; unavailable particulars are blank.'
+            : '',
+        ]
+          .filter(Boolean)
+          .join(' '),
+        36,
+        doc.y + 4,
         { width },
       );
-  }
   const pages = doc.bufferedPageRange();
-  for (let p = 0; p < pages.count; p++) {
-    doc.switchToPage(p);
+  for (let i = 0; i < pages.count; i++) {
+    doc.switchToPage(i);
     doc.page.margins.bottom = 0;
     doc
       .font('Inter')
       .fontSize(7)
-      .fillColor('#64748b')
-      .text(
-        `Receipt #${receipt.id} · ${receipt.status}${p ? ' · Continuation' : ''} · Page ${p + 1} of ${pages.count}`,
-        42,
-        doc.page.height - 35,
-        { width, align: 'center', lineBreak: false },
-      );
+      .text(`Receipt #${r.id} | ${r.status} | Page ${i + 1} of ${pages.count}`, 36, 810, {
+        width,
+        align: 'center',
+        lineBreak: false,
+      });
   }
   return doc;
 }

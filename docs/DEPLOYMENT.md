@@ -1,18 +1,22 @@
 # Aero Group deployment
 
+For GitHub-connected Vercel deployment, use [the Vercel deployment guide](VERCEL.md). The Hostinger instructions below remain available for that hosting option.
+
+> **Application packet release (1 December 2026):** all nine migrations, including `202612010005_application_packets.sql`, are applied to the configured Supabase project. Original records across 20 protected tables and recovery values reconciled unchanged; application-role access passed and the matching API returned readiness HTTP 200. Deploy the matching frontend/API together and restart the running application. See [application packet rollout and staff setup](APPLICATION-PACKETS.md). Earlier release notes below describe previous states.
+
 ## Schedule and receipt presentation update - 1 December 2026
 
 Build and deploy the matching frontend/API together. Customer profiles now have combined and per-sale current schedules; sale schedules and customer/sale/payment receipt histories expose document actions. Current schedule PDFs read current obligations, while explicit version exports remain historical. Individual receipts use a compact branded A4 layout with state-aware acknowledgments. This update requires **no additional migration, runtime grant change or data conversion** beyond the six already-applied migrations. Existing application/test data is preserved. Restart the API and refresh the frontend after deploying; verify an authorized customer with multiple shops, a pending acknowledgment and a confirmed receipt. Keep production SMTP/scheduling separate from document downloads.
 
 `node scripts/sample-documents.mjs` produces fictional receipt, pending acknowledgment and multi-page schedule PDF/PNG samples in Git-ignored `artifacts/` after the API build. These samples contain no database records or credentials.
 
-## Simplified sale plans - 1 December 2026
+## Earlier simple-plan release (superseded) - 1 December 2026
 
-New sales use booking amount, discount, months, None/Quarterly/Semiannual, and payment method. Quarterly/semiannual means one double-sized installment every third/sixth month within the chosen period. There is no editable base price. Ongoing per-sale discount and remaining-plan changes live in customer profiles; arbitrary amounts received are recorded under Payments. Public APIs reject base-price overrides and custom schedule groups. See [current contracts and rules](FLEXIBLE-SALES.md).
+New sales use booking amount, discount, months, None/Quarterly/Semiannual, and payment method. Quarterly/semiannual means one double-sized installment every third/sixth month within the chosen period. There is no editable base price. Ongoing per-sale discount and remaining-plan changes live in customer profiles; arbitrary amounts received are recorded under Payments. Public APIs reject base-price overrides and custom schedule groups. These earlier defaults are superseded by the [current staged-sale rules](FLEXIBLE-SALES.md).
 
 This release requires `202612010001_flexible_sales.sql` and `202612010002_simple_sale_plans.sql`. Both were applied to the configured Supabase project on 1 December 2026 after a successful disposable rehearsal. The operator confirmed that sale 19's paid schedule was correct; its receipt allocations were reconciled separately with their original rows preserved in the audit log. All three sale balances and existing receipt/schedule values were verified unchanged. Runtime grants were updated. No database backup was created, as requested.
 
-The database is ready for the matching application release. For another environment, follow the [release and reconciliation steps](FLEXIBLE-SALES.md#deployment-and-real-data-acceptance). Hostinger deployment, production SMTP, and scheduled processing remain separate launch tasks.
+The database was ready for that earlier release. The current staged-sale application requires the pending follow-up migration identified above. For another environment, follow the [release and reconciliation steps](FLEXIBLE-SALES.md#release-steps). Hostinger deployment, production SMTP, and scheduled processing remain separate launch tasks.
 
 ## Development
 

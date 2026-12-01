@@ -9,7 +9,13 @@ export const pool = new Pool({
   max: config.DATABASE_POOL_MAX,
   connectionTimeoutMillis: 5000,
   idleTimeoutMillis: 30000,
-  ssl: config.DATABASE_SSL === 'true' ? { rejectUnauthorized: true } : false,
+  ssl:
+    config.DATABASE_SSL === 'true'
+      ? {
+          rejectUnauthorized: true,
+          ...(config.DATABASE_CA_CERT ? { ca: config.DATABASE_CA_CERT.replace(/\\n/g, '\n') } : {}),
+        }
+      : false,
   options: '-c search_path=app,pg_catalog -c timezone=Asia/Karachi -c statement_timeout=15000',
 });
 pool.on('error', (error) => {

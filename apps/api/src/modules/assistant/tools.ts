@@ -1,3 +1,4 @@
+import { dashboard } from '../recovery/dashboard.js';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type {
@@ -37,7 +38,7 @@ export const toolDefinition = {
   function: {
     name: 'read_records',
     description:
-      'Read authorized Aero Group records. Amounts and totals are authoritative decimal strings. Lists are paginated, up to 25 rows; never treat one page as the complete total. customer returns authorized totals; history and schedule require a sale id. dashboard totals use only floor/type; alerts cover all permitted sales. Use help for app instructions.',
+      'Read authorized Aero Group records. Amounts and totals are authoritative decimal strings. Lists are paginated, up to 25 rows; never treat one page as the complete total. customer returns authorized totals; history and schedule require a sale id. dashboard totals use every dashboard filter; undated work stages are not due. Use help for app instructions.',
     parameters: {
       type: 'object',
       properties: {
@@ -111,7 +112,7 @@ function facts(e: Evidence, row: Record<string, unknown>, sourceId: string) {
   }
 }
 const saleColumns =
-  'sale_id,customer_id,customer,customer_type,shop_no,floor,status,net_price::text,received::text,balance::text,overdue_amount::text,fee_due::text,next_due,max_days_late';
+  'due_this_month::text,earlier_unpaid::text,month_unpaid::text,sale_id,customer_id,customer,customer_type,shop_no,floor,status,net_price::text,received::text,balance::text,overdue_amount::text,fee_due::text,next_due,max_days_late';
 export async function readRecords(
   staff: Staff,
   raw: unknown,
@@ -162,18 +163,24 @@ export async function readRecords(
           help: 'Aero Group is an internal property sales and payment recovery app. Dashboard rows represent sales. All dashboard filters affect totals, visuals, alerts and the sales table. Whole-floor inventory occupancy is separate. Open Customers for profiles and Sales for schedules, receipts, follow-ups and reminders. Principal and fees are separate. Officers only access assigned sale finances. Only admins manage staff. Financial changes must be made through the existing permitted screens. SMS/WhatsApp are simulations. The assistant cannot change records or send messages. Business dates use Asia/Karachi.',
         };
       if (a.operation === 'dashboard') {
-        const d = (await query('SELECT app.api_dashboard($1,$2,$3) d', [floor, type, officer]))
-          .rows[0].d;
+        const d = await dashboard(staff, {
+          floor_id: floor ?? undefined,
+          type_id: type ?? undefined,
+          status: status ?? undefined,
+          q: term,
+        });
         const filters = new URLSearchParams();
         if (floor) filters.set('floor_id', String(floor));
         if (type) filters.set('type_id', String(type));
+        if (status) filters.set('status', status);
+        if (term) filters.set('q', term);
         const sid = source(e, 'Dashboard totals', filters.size ? '/?' + filters : '/');
         facts(e, d.totals, sid);
         return {
           source_id: sid,
           totals: d.totals,
           by_status: d.by_status,
-          scope: { floor_id: floor, type_id: type, status_and_search_do_not_affect_totals: true },
+          scope: { floor_id: floor, type_id: type, status, search: term },
         };
       }
       if (a.operation === 'alerts')
@@ -207,7 +214,7 @@ export async function readRecords(
         if (!c) throw new HttpError(404, 'NOT_FOUND', 'Customer not found');
         const totals = (
           await query(
-            `SELECT count(*)::int sales,COALESCE(sum(balance),0)::text balance,COALESCE(sum(received),0)::text received,COALESCE(sum(overdue_amount),0)::text overdue_amount,COALESCE(sum(fee_due),0)::text fee_due FROM app.v_sale_status WHERE customer_id=$1 AND ($2::int IS NULL OR officer_id=$2)`,
+            `SELECT COALESCE(sum(due_this_month),0)::text due_this_month,COALESCE(sum(earlier_unpaid),0)::text earlier_unpaid,COALESCE(sum(month_unpaid),0)::text month_unpaid,count(*)::int sales,COALESCE(sum(balance),0)::text balance,COALESCE(sum(received),0)::text received,COALESCE(sum(overdue_amount),0)::text overdue_amount,COALESCE(sum(fee_due),0)::text fee_due FROM app.v_sale_status WHERE customer_id=$1 AND ($2::int IS NULL OR officer_id=$2)`,
             [entityId, officer],
           )
         ).rows[0];

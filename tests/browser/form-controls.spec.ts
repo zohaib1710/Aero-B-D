@@ -40,6 +40,9 @@ for (const theme of ['light', 'dark'])
       await expect(page.getByLabel('Search shops', { exact: true })).toBeVisible();
       await customer.selectOption('1');
       await page.getByLabel('Available shop', { exact: true }).selectOption('1');
+      await page.getByLabel('Allocation due date', { exact: true }).fill('2027-02-10');
+      await page.getByLabel('Confirmation due date', { exact: true }).fill('2027-03-10');
+      await page.getByLabel('Possession due date', { exact: true }).fill('2029-06-10');
       const booking = page.getByLabel('Booking amount (PKR)', { exact: true });
       await booking.fill('450000');
       await expect(

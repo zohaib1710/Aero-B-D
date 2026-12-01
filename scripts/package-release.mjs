@@ -18,6 +18,7 @@ for (const workspace of ['apps/api', 'apps/web', 'packages/contracts']) {
   archive.directory(workspace + '/dist', workspace + '/dist');
 }
 archive.directory('apps/web/public/brand', 'apps/web/public/brand');
+archive.directory('apps/web/public/fonts', 'apps/web/public/fonts');
 archive.file('.env.example', { name: '.env.example' });
 const { version } = JSON.parse(await readFile('package.json', 'utf8'));
 let revision = 'uncommitted';
@@ -31,7 +32,7 @@ archive.append(
       version,
       revision,
       builtAt: new Date().toISOString(),
-      requiredMigration: '202612010002_simple_sale_plans.sql',
+      requiredMigration: '202612010005_application_packets.sql',
     },
     null,
     2,

@@ -7,7 +7,7 @@ export async function detail(staff: Staff, id: number) {
   await repository.assertAccess(staff, id);
   const sale = (
     await query(
-      'SELECT v.*,s.revision FROM v_sale_status v JOIN sales s ON s.id=v.sale_id WHERE sale_id=$1',
+      'SELECT v.*,s.revision,s.application,s.road_facing_classification,s.road_facing_direction,s.road_facing_pct,s.road_facing_amount FROM v_sale_status v JOIN sales s ON s.id=v.sale_id WHERE sale_id=$1',
       [id],
     )
   ).rows[0];

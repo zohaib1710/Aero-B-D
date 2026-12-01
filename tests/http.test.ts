@@ -1,3 +1,4 @@
+import { applicationOptionalFields } from '@aero-group/contracts';
 import { beforeAll, afterAll, it, expect, vi } from 'vitest';
 import type { Server } from 'node:http';
 import type { PGlite } from '@electric-sql/pglite';
@@ -69,6 +70,18 @@ beforeAll(async () => {
   await state.db.exec(
     "INSERT INTO auth.users(id) VALUES('00000000-0000-4000-8000-000000000004'),('00000000-0000-4000-8000-000000000003');UPDATE users SET auth_user_id='00000000-0000-4000-8000-000000000004' WHERE id=4;UPDATE users SET auth_user_id='00000000-0000-4000-8000-000000000003' WHERE id=3;INSERT INTO customers(name,type_id,created_by) VALUES('Other officer customer',1,5),('Own customer',1,4);SELECT fn_create_sale(1,1,5,0,false,450000,12,current_date+5,1);SELECT fn_create_sale(2,2,4,0,false,1050000,12,current_date+5,1);",
   );
+  await state.db.query(
+    "UPDATE customers SET cnic='42101-'||lpad(id::text,7,'0')||'-1',phone='03001234567',application_details=$1::jsonb",
+    [
+      JSON.stringify({
+        father_husband_name: 'Fixture parent',
+        nationality: 'Pakistani',
+        residential_address: 'Fixture address',
+        not_applicable: applicationOptionalFields,
+      }),
+    ],
+  );
+  await state.db.exec("UPDATE shops SET dimensions='9 x 9'");
   const { app } = await import('../apps/api/src/app');
   server = app.listen(0, '127.0.0.1');
   await new Promise<void>((r) => server.once('listening', r));
@@ -208,6 +221,7 @@ it('records an unchanged payment retry only once and rejects a changed request k
         sale_id: 2,
         amount,
         mode: 'bank',
+        instrument_details: { not_applicable: ['bank', 'branch', 'instrument_date'] },
         expected_version: preview.expected_version,
         preview_token: preview.preview_token,
       }),
@@ -315,7 +329,16 @@ it('creates an officer sale with atomic booking, preapproved discount and tracke
   const created = await call('/sales', 'POST', payload, 'officer', key);
   expect(created.status).toBe(201);
   const saved = await created.json();
+  expect(saved.receipt_id).toBeGreaterThan(0);
+  expect(saved.document_id).toBeGreaterThan(0);
   expect(await (await call('/sales', 'POST', payload, 'officer', key)).json()).toEqual(saved);
+  expect(
+    (
+      await state.db!.query<any>('SELECT count(*)::int n FROM sale_documents WHERE sale_id=$1', [
+        saved.sale_id,
+      ])
+    ).rows[0].n,
+  ).toBe(1);
   const detail = await (await call(`/sales/${saved.sale_id}`)).json();
   expect(Number(detail.sale.received)).toBe(9000);
   expect(detail.sale.discount_pct).toBe('10.00');
@@ -358,6 +381,109 @@ it('creates an officer sale with atomic booking, preapproved discount and tracke
   expect(versions.total).toBe(2);
 });
 
+it('allows incomplete pricing previews but blocks creation and stale application identities without partial writes', async () => {
+  const db = state.db!;
+  const c = (
+    await db.query<any>(
+      "INSERT INTO customers(name,type_id,created_by) VALUES('Incomplete fictional applicant',1,4) RETURNING id",
+    )
+  ).rows[0].id;
+  const shop = (
+    await db.query<any>("SELECT id FROM shops WHERE status='available' ORDER BY id DESC LIMIT 1")
+  ).rows[0].id;
+  const body = {
+    customer_id: c,
+    shop_id: shop,
+    plan: { booking_amount: '1000', period_months: 12, larger_installments: 'none' },
+  };
+  const preview = await (await call('/sales/preview', 'POST', body)).json();
+  expect(preview.application_checklist.complete).toBe(false);
+  const counts = async () =>
+    (
+      await db.query<any>(
+        'SELECT (SELECT count(*) FROM sales)::int sales,(SELECT count(*) FROM receipts)::int receipts,(SELECT count(*) FROM sale_documents)::int documents',
+      )
+    ).rows[0];
+  const before = await counts();
+  const response = await call(
+    '/sales',
+    'POST',
+    { ...body, payment: { mode: 'cash' }, preview_token: preview.preview_token },
+    'officer',
+    crypto.randomUUID(),
+  );
+  expect(response.status).toBe(400);
+  expect((await response.json()).error.code).toBe('APPLICATION_INCOMPLETE');
+  expect(await counts()).toEqual(before);
+  const valid = { ...body, customer_id: 2 };
+  const ready = await (await call('/sales/preview', 'POST', valid)).json();
+  await db.exec("UPDATE customers SET name='Changed application identity' WHERE id=2");
+  const stale = await call(
+    '/sales',
+    'POST',
+    { ...valid, payment: { mode: 'cash' }, preview_token: ready.preview_token },
+    'officer',
+    crypto.randomUUID(),
+  );
+  expect(stale.status).toBe(409);
+  expect((await stale.json()).error.code).toBe('STALE_PREVIEW');
+  expect(await counts()).toEqual(before);
+});
+
+it('completes an existing application without changing its finances and rejects stale company snapshots', async () => {
+  const db = state.db!,
+    sale = 2;
+  const first = await (await call(`/sales/${sale}/documents/readiness`)).json();
+  expect(first.complete).toBe(false);
+  expect(first.missing.some((m: any) => m.field === 'place')).toBe(true);
+  const financial = async () =>
+    (
+      await db.query<any>(
+        `SELECT jsonb_build_object('net',s.net_price::text,'list',s.list_price::text,'installments',(SELECT jsonb_agg(to_jsonb(i) ORDER BY id) FROM installments i WHERE sale_id=s.id),'receipts',(SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM receipts r WHERE sale_id=s.id)) data FROM sales s WHERE id=$1`,
+        [sale],
+      )
+    ).rows[0].data;
+  const before = await financial(),
+    body = {
+      expected_version: first.expected_version,
+      reason: 'Complete original application particulars',
+      application: { place: 'Karachi' },
+    },
+    key = crypto.randomUUID();
+  expect(
+    (await call(`/sales/${sale}/application`, 'POST', body, 'accounts', crypto.randomUUID()))
+      .status,
+  ).toBe(403);
+  expect(
+    (await call('/sales/1/application', 'POST', body, 'officer', crypto.randomUUID())).status,
+  ).toBe(403);
+  const saved = await call(`/sales/${sale}/application`, 'POST', body, 'officer', key);
+  expect(saved.status).toBe(200);
+  const revision = await saved.json();
+  expect(
+    await (await call(`/sales/${sale}/application`, 'POST', body, 'officer', key)).json(),
+  ).toEqual(revision);
+  expect(await financial()).toEqual(before);
+  const ready = await (await call(`/sales/${sale}/documents/readiness`)).json();
+  expect(ready.complete).toBe(true);
+  const original = (await db.query<any>('SELECT phone FROM business_profile WHERE id')).rows[0]
+    .phone;
+  try {
+    await db.exec("UPDATE business_profile SET phone='Updated fixture contact' WHERE id");
+    const stale = await call(
+      `/sales/${sale}/documents`,
+      'POST',
+      { expected_version: ready.expected_version, snapshot_token: ready.snapshot_token },
+      'officer',
+      crypto.randomUUID(),
+    );
+    expect(stale.status).toBe(409);
+    expect((await stale.json()).error.code).toBe('STALE_PREVIEW');
+  } finally {
+    await db.query('UPDATE business_profile SET phone=$1 WHERE id', [original]);
+  }
+});
+
 it('requires review before confirming non-cash booking and excludes pending money from principal', async () => {
   const body = {
     customer_id: 2,
@@ -375,7 +501,11 @@ it('requires review before confirming non-cash booking and excludes pending mone
       'POST',
       {
         ...body,
-        payment: { mode: 'mom', reference: 'MOM-TEST' },
+        payment: {
+          mode: 'mom',
+          reference: 'MOM-TEST',
+          instrument_details: { not_applicable: ['bank', 'branch', 'instrument_date'] },
+        },
         preview_token: preview.preview_token,
       },
       'officer',
@@ -442,7 +572,7 @@ it('exports authorized PDF documents and restricts cross-officer documents and p
   }).promise;
   const content = await (await pdfDocument.getPage(1)).getTextContent(),
     text = content.items.map((i) => ('str' in i ? i.str : '')).join(' ');
-  expect(text).toContain('Payment acknowledgment');
+  expect(text).toContain('INVALIDATED PAYMENT');
   expect(text).toContain('REJECTED');
   expect(text).not.toContain('Payment receipt');
   await pdfDocument.cleanup();
@@ -645,5 +775,199 @@ it('exports every customer schedule row across pages in stable date order', asyn
   }
   expect(text).toContain('EXPORT-105');
   expect(pdf.numPages).toBeGreaterThan(1);
+  await pdf.cleanup();
+});
+
+it('handles dated staged sales, construction previews, immutable issued documents and exact discounts through the API', async () => {
+  const db = state.db!;
+  const shop = (
+    await db.query<any>("SELECT id FROM shops WHERE status='available' ORDER BY id DESC LIMIT 1")
+  ).rows[0].id;
+  await db.query(
+    "UPDATE shops SET dimensions='9 x 9',area_sqft=10,rate_per_sqft=100000,is_corner=true,corner_premium_pct=10 WHERE id=$1",
+    [shop],
+  );
+  const dates = (
+    await db.query<any>(
+      'SELECT (current_date-40)::text booking,current_date::text today,(current_date+60)::text allocation,(current_date+90)::text confirmation,(current_date+1000)::text possession',
+    )
+  ).rows[0];
+  const body = {
+    customer_id: 2,
+    shop_id: shop,
+    discount_pct: 10.25,
+    additional_discount_amount: '25000',
+    booking_date: dates.booking,
+    historical_rate: '100000',
+    plan: {
+      booking_amount: '97000',
+      period_months: 30,
+      due_day: 10,
+      stages: {
+        allocation: { percentage: 10, due_date: dates.allocation },
+        confirmation: { percentage: 8, due_date: dates.confirmation },
+        work_start: { percentage: 8 },
+        possession: { percentage: 3, due_date: dates.possession },
+      },
+      recurring: { monthly: 36, quarterly: 12.5, semiannual: 12.5 },
+    },
+  };
+  const previewResponse = await call('/sales/preview', 'POST', body);
+  expect(previewResponse.status).toBe(200);
+  const preview = await previewResponse.json();
+  expect(Number(preview.net_price)).toBe(970000);
+  expect(Number(preview.discount_pct)).toBe(10.5);
+  expect(preview.schedule.some((r: any) => r.kind === 'work_start' && r.due_date === null)).toBe(
+    true,
+  );
+  const payload = {
+    ...body,
+    backdate_reason: 'Original booking recorded today',
+    public_notes: 'Customer-facing original note',
+    payment: { mode: 'cash', public_note: 'Booking paid at office' },
+    preview_token: preview.preview_token,
+  };
+  const missing = await call(
+    '/sales',
+    'POST',
+    { ...payload, backdate_reason: undefined },
+    'officer',
+    crypto.randomUUID(),
+  );
+  expect(missing.status).toBe(400);
+  const created = await call('/sales', 'POST', payload, 'officer', crypto.randomUUID());
+  expect(created.status).toBe(201);
+  const sale = (await created.json()).sale_id;
+  expect((await call(`/sales/${sale}/documents`)).status).toBe(200);
+  expect((await call('/sales/1/documents')).status).toBe(403);
+  const version = (await db.query<any>('SELECT revision FROM sales WHERE id=$1', [sale])).rows[0]
+    .revision;
+  const blocked = await call(
+    `/sales/${sale}/documents`,
+    'POST',
+    { expected_version: version + 1, snapshot_token: 'stale' },
+    'officer',
+    crypto.randomUUID(),
+  );
+  expect(blocked.status).toBe(409);
+  expect((await blocked.json()).error.code).toBe('STALE_VERSION');
+  const last = await call('/terms/versions', 'GET', undefined, 'admin');
+  const latest = (await last.json()).items[0].id;
+  const terms = {
+    body: 'Reviewed business terms for this disposable test agreement.',
+    notes: 'Customer copy. Keep this document.',
+    review_flags: '',
+    published: true,
+    expected_version: latest,
+  };
+  expect(
+    (
+      await call(
+        '/terms/versions',
+        'POST',
+        { ...terms, review_flags: 'Needs review' },
+        'admin',
+        crypto.randomUUID(),
+      )
+    ).status,
+  ).toBe(400);
+  expect(
+    (await call('/terms/versions', 'POST', terms, 'officer', crypto.randomUUID())).status,
+  ).toBe(403);
+  expect((await call('/terms/versions', 'POST', terms, 'admin', crypto.randomUUID())).status).toBe(
+    201,
+  );
+  const documentReady = await (await call(`/sales/${sale}/documents/readiness`)).json();
+  const key = crypto.randomUUID();
+  const issued = await call(
+    `/sales/${sale}/documents`,
+    'POST',
+    { expected_version: version, snapshot_token: documentReady.snapshot_token },
+    'officer',
+    key,
+  );
+  expect(issued.status).toBe(201);
+  const doc = await issued.json();
+  expect(
+    await (
+      await call(
+        `/sales/${sale}/documents`,
+        'POST',
+        { expected_version: version, snapshot_token: documentReady.snapshot_token },
+        'officer',
+        key,
+      )
+    ).json(),
+  ).toEqual(doc);
+  const snapshot = (
+    await db.query<any>('SELECT snapshot FROM sale_documents WHERE id=$1', [doc.id])
+  ).rows[0].snapshot;
+  expect(snapshot.sale.net_price).toBe('970000.00');
+  expect(snapshot.template_version).toBe(2);
+  expect(snapshot.sale.application.place).toBe('Karachi');
+  expect(typeof snapshot.schedule[0].amount).toBe('string');
+  const noteUpdate = await call(
+    `/sales/${sale}/notes`,
+    'POST',
+    {
+      expected_version: version,
+      public_notes: 'Updated customer-facing note',
+      reason: 'Corrected customer wording',
+    },
+    'officer',
+    crypto.randomUUID(),
+  );
+  expect(noteUpdate.status).toBe(200);
+  expect(
+    (await db.query<any>('SELECT snapshot FROM sale_documents WHERE id=$1', [doc.id])).rows[0]
+      .snapshot,
+  ).toEqual(snapshot);
+  const work = { shop_id: shop, effective_date: dates.today, reason: 'Construction has started' };
+  expect((await call('/construction/preview', 'POST', work)).status).toBe(403);
+  const wp = await call('/construction/preview', 'POST', work, 'admin');
+  expect(wp.status).toBe(200);
+  const impact = await wp.json();
+  expect(impact.affected).toHaveLength(1);
+  expect(
+    (
+      await db.query<any>(
+        "SELECT due_date FROM installments WHERE sale_id=$1 AND kind='work_start'",
+        [sale],
+      )
+    ).rows[0].due_date,
+  ).toBeNull();
+  const recorded = await call(
+    '/construction/events',
+    'POST',
+    { ...work, preview_token: impact.preview_token },
+    'admin',
+    crypto.randomUUID(),
+  );
+  expect(recorded.status).toBe(201);
+  expect(
+    (
+      await db.query<any>(
+        "SELECT due_date FROM installments WHERE sale_id=$1 AND kind='work_start'",
+        [sale],
+      )
+    ).rows[0].due_date,
+  ).not.toBeNull();
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const response = await call(`/documents/sale-agreement?sale_id=${sale}&document_id=${doc.id}`);
+  expect(response.status).toBe(200);
+  const pdf = await getDocument({
+    data: new Uint8Array(await response.arrayBuffer()),
+    useSystemFonts: false,
+  }).promise;
+  let content = '';
+  for (let i = 1; i <= pdf.numPages; i++)
+    content += (await (await pdf.getPage(i)).getTextContent()).items
+      .map((v) => ('str' in v ? v.str : ''))
+      .join(' ');
+  expect(content).toContain('Customer-facing original note');
+  expect(content).not.toContain('Updated customer-facing note');
+  expect(content).toContain('Reviewed business terms');
+  expect(content).toContain('970,000');
+  expect(content).toContain('Awaiting work start');
   await pdf.cleanup();
 });

@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { fixtures } from './fixtures';
 
-test('compact sale form generates larger monthly installments and requires a MoM reference', async ({
+test('staged sale form generates separate recurring installments and requires a MoM reference', async ({
   page,
 }) => {
   await fixtures(page);
@@ -17,9 +17,12 @@ test('compact sale form generates larger monthly installments and requires a MoM
   await page.goto('/sales/new');
   await page.getByLabel('Customer', { exact: true }).selectOption('1');
   await page.getByLabel('Available shop', { exact: true }).selectOption('1');
+  await page.getByLabel('Allocation due date', { exact: true }).fill('2027-02-10');
+  await page.getByLabel('Confirmation due date', { exact: true }).fill('2027-03-10');
+  await page.getByLabel('Possession due date', { exact: true }).fill('2029-06-10');
   await page.getByLabel('Booking amount (PKR)', { exact: true }).fill('450000');
-  await expect(page.getByLabel('Period in months')).toHaveValue('12');
-  await expect(page.getByLabel('Larger installments')).toHaveValue('none');
+  await expect(page.getByLabel('Period in months')).toHaveValue('30');
+  await expect(page.getByRole('checkbox', { name: 'Quarterly', exact: true })).toBeChecked();
   await expect(page.getByLabel(/Base price/)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Add payment group' })).toHaveCount(0);
   await expect(page.getByLabel('Received date')).toHaveCount(0);
@@ -30,18 +33,17 @@ test('compact sale form generates larger monthly installments and requires a MoM
   await expect(page.getByText(/Schedule totals/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Create sale and record booking' })).toBeDisabled();
   await page.getByLabel('Booking amount (PKR)', { exact: true }).fill('450000');
-  await page.getByLabel('Larger installments').selectOption('quarterly');
-  await expect(page.getByText('PKR 225,000', { exact: true }).first()).toBeVisible();
+  await page.getByRole('checkbox', { name: 'Semiannual', exact: true }).check();
+  await expect(page.getByText('PKR 49,702.86', { exact: true }).first()).toBeVisible();
   await page.getByRole('combobox', { name: 'Payment method', exact: true }).selectOption('mom');
   await page.getByRole('textbox', { name: 'MoM reference', exact: true }).fill('MOM-123');
   await expect(page.getByText(/booking will remain unpaid/)).toBeVisible();
+  for (const checkbox of await page.getByLabel('Not applicable', { exact: true }).all())
+    await checkbox.check();
   await page.getByRole('button', { name: 'Create sale and record booking' }).click();
-  await expect(page).toHaveURL('/sales/1');
-  expect(saved.plan).toEqual({
-    booking_amount: '450000',
-    period_months: 12,
-    larger_installments: 'quarterly',
-  });
+  await expect(page).toHaveURL('/sales/1?created=1');
+  expect(saved.plan.period_months).toBe(30);
+  expect(saved.plan.recurring).toEqual({ monthly: 36, quarterly: 12.5, semiannual: 12.5 });
   expect(saved.base_price).toBeUndefined();
   expect(saved.payment.received_on).toBeUndefined();
   expect(saved.payment.mode).toBe('mom');
@@ -64,7 +66,11 @@ test('sale revisions preserve entered values on failure and expose history and P
   await expect(page).toHaveURL(/customers\/1.*edit_sale=1/);
   await dialog.getByLabel('Future payment dates').selectOption('replace');
   await dialog.getByLabel('Period in months').fill('6');
-  await dialog.getByLabel('Larger installments').selectOption('semiannual');
+  await dialog.getByRole('checkbox', { name: 'Semiannual', exact: true }).check();
+  await dialog.getByLabel('Monthly share of revised price (%)', { exact: true }).fill('20');
+  await expect(
+    dialog.getByLabel('Monthly share of revised price (%)', { exact: true }),
+  ).toHaveValue('20');
   let fail = true;
   await page.route('**/api/v1/sales/1/revisions', (route) =>
     route.fulfill(
@@ -148,7 +154,7 @@ test('rapid plan changes discard stale previews and full booking removes install
   });
   await page.route('**/api/v1/sales/preview', async (route) => {
     const body = route.request().postDataJSON();
-    if (body.plan.period_months !== 12) return route.fallback();
+    if (body.plan.period_months !== 30) return route.fallback();
     started();
     await gate;
     try {
@@ -173,6 +179,9 @@ test('rapid plan changes discard stale previews and full booking removes install
   await expect(page.getByText('PKR 0', { exact: true })).toHaveCount(0);
   await page.getByLabel('Customer', { exact: true }).selectOption('1');
   await page.getByLabel('Available shop', { exact: true }).selectOption('1');
+  await page.getByLabel('Allocation due date', { exact: true }).fill('2027-02-10');
+  await page.getByLabel('Confirmation due date', { exact: true }).fill('2027-03-10');
+  await page.getByLabel('Possession due date', { exact: true }).fill('2029-06-10');
   await page.getByLabel('Booking amount (PKR)', { exact: true }).fill('450000');
   try {
     await first;
@@ -180,8 +189,8 @@ test('rapid plan changes discard stale previews and full booking removes install
       page.getByRole('button', { name: 'Create sale and record booking' }),
     ).toBeDisabled();
     await page.getByLabel('Period in months').fill('6');
-    await page.getByLabel('Larger installments').selectOption('semiannual');
-    await expect(page.getByText('7 records', { exact: true })).toBeVisible();
+    await page.getByRole('checkbox', { name: 'Semiannual', exact: true }).check();
+    await expect(page.getByText('14 records', { exact: true })).toBeVisible();
     await expect(
       page.getByRole('button', { name: 'Create sale and record booking' }),
     ).toBeEnabled();
@@ -205,6 +214,9 @@ for (const theme of ['light', 'dark'])
       await page.goto('/sales/new');
       await page.getByLabel('Customer', { exact: true }).selectOption('1');
       await page.getByLabel('Available shop', { exact: true }).selectOption('1');
+      await page.getByLabel('Allocation due date', { exact: true }).fill('2027-02-10');
+      await page.getByLabel('Confirmation due date', { exact: true }).fill('2027-03-10');
+      await page.getByLabel('Possession due date', { exact: true }).fill('2029-06-10');
       await page.getByLabel('Booking amount (PKR)', { exact: true }).fill('450000');
       await expect(
         page.getByRole('button', { name: 'Create sale and record booking' }),

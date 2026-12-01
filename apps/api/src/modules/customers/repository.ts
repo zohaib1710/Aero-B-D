@@ -39,7 +39,17 @@ export async function saveCustomer(
   data: Record<string, unknown>,
   actor: number,
 ) {
-  const allowed = ['name', 'cnic', 'phone', 'whatsapp', 'address', 'email', 'type_id', 'opt_out'];
+  const allowed = [
+    'name',
+    'cnic',
+    'phone',
+    'whatsapp',
+    'address',
+    'email',
+    'type_id',
+    'opt_out',
+    'application_details',
+  ];
   const keys = allowed.filter((k) => data[k] !== undefined);
   if (!id) {
     const values = { ...data, whatsapp: data.whatsapp || data.phone, created_by: actor };
@@ -61,7 +71,7 @@ export async function saveCustomer(
 export async function profileSummary(id: number, officer: number | null) {
   return (
     await query(
-      `SELECT count(*)::int sales,COALESCE(sum(balance),0)::text balance,COALESCE(sum(received),0)::text received,COALESCE(sum(overdue_amount),0)::text overdue_amount,COALESCE(sum(fee_due),0)::text fee_due FROM v_sale_status WHERE customer_id=$1 AND ($2::int IS NULL OR officer_id=$2)`,
+      `SELECT COALESCE(sum(due_this_month),0)::text due_this_month,COALESCE(sum(earlier_unpaid),0)::text earlier_unpaid,COALESCE(sum(month_unpaid),0)::text month_unpaid,count(*)::int sales,COALESCE(sum(balance),0)::text balance,COALESCE(sum(received),0)::text received,COALESCE(sum(overdue_amount),0)::text overdue_amount,COALESCE(sum(fee_due),0)::text fee_due FROM v_sale_status WHERE customer_id=$1 AND ($2::int IS NULL OR officer_id=$2)`,
       [id, officer],
     )
   ).rows[0];

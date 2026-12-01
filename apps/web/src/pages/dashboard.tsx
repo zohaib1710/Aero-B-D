@@ -447,6 +447,17 @@ export default function DashboardPage({ salesOnly = false }: { salesOnly?: boole
                         tone: 'overdue',
                       },
                       {
+                        label: 'Due this month',
+                        amount: d.data.totals.due_this_month ?? '0',
+                        note:
+                          'Earlier unpaid: ' +
+                          money(d.data.totals.earlier_unpaid ?? 0) +
+                          '; this month: ' +
+                          money(d.data.totals.month_unpaid ?? 0),
+                        icon: Clock3,
+                        tone: 'primary',
+                      },
+                      {
                         label: 'Outstanding fees',
                         amount: d.data.totals.late_fees,
                         note: 'Shown separately from property payments',

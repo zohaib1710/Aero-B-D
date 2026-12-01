@@ -91,6 +91,20 @@ export function SalesTable({
           meta: { align: 'right' },
         },
         {
+          accessorKey: 'due_this_month',
+          header: 'Due this month',
+          enableSorting: false,
+          meta: { align: 'right' },
+          cell: ({ row }) => (
+            <div>
+              <Money value={row.original.due_this_month ?? '0'} />
+              <div className="record-secondary">
+                Earlier: <Money value={row.original.earlier_unpaid ?? '0'} />
+              </div>
+            </div>
+          ),
+        },
+        {
           accessorKey: 'overdue_amount',
           header: 'Overdue',
           enableSorting: false,

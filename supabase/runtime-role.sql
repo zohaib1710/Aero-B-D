@@ -5,7 +5,7 @@ REVOKE ALL ON ALL TABLES IN SCHEMA app FROM anon,authenticated;
 REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA app FROM anon,authenticated;
 GRANT USAGE ON SCHEMA app TO aero_runtime;
 GRANT SELECT,INSERT,UPDATE ON ALL TABLES IN SCHEMA app TO aero_runtime;
-REVOKE UPDATE ON app.sale_versions,app.installment_adjustments,app.shop_rate_history FROM aero_runtime;
+REVOKE UPDATE ON app.sale_versions,app.installment_adjustments,app.shop_rate_history,app.construction_events,app.terms_versions,app.sale_documents FROM aero_runtime;
 GRANT DELETE ON app.customer_types,app.mail_rate_slots TO aero_runtime;
 GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA app TO aero_runtime;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA app TO aero_runtime;
@@ -14,3 +14,5 @@ REVOKE EXECUTE ON FUNCTION app.fn_create_sale(int,int,int,numeric,boolean,numeri
 ALTER ROLE aero_runtime SET search_path=app,pg_catalog;
 ALTER ROLE aero_runtime SET timezone='Asia/Karachi';
 ALTER ROLE aero_runtime SET statement_timeout='15s';
+
+GRANT SELECT,UPDATE ON app.document_pricing_settings TO aero_runtime;

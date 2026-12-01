@@ -1,3 +1,4 @@
+import { SaleDocuments } from '@/components/sale-documents';
 import { SaleVersions } from '@/components/sale-revision';
 import { PaymentActions } from '@/components/payment-review';
 import { PdfActions } from '@/components/pdf-actions';
@@ -46,7 +47,7 @@ export default function SalePage() {
     { user } = useSession(),
     navigate = useNavigate();
   const [search, setSearch] = useSearchParams();
-  const tab = search.get('tab') || 'schedule',
+  const tab = search.get('tab') || (search.get('created') ? 'documents' : 'schedule'),
     page = Number(search.get('page') || 1);
   const [operation, setOperation] = useState<Operation | null>(null);
   const isReminder = operation?.path.endsWith('/remind');
@@ -69,7 +70,7 @@ export default function SalePage() {
   const history = useQuery({
     queryKey: ['sale-history', id, tab, page],
     queryFn: () => api<Page<Record<string, unknown>>>(`/sales/${id}/${tab}?page=${page}`),
-    enabled: tab !== 'schedule' && tab !== 'versions',
+    enabled: !['schedule', 'versions', 'documents'].includes(tab),
   });
   const action = useAction(
     async (body: unknown) => {
@@ -146,7 +147,14 @@ export default function SalePage() {
         {[
           ['Original property price', s.list_price],
           ['Discount', `${s.discount_pct}%`],
-          ['Discount amount', s.discount_amount],
+          ['Percentage discount', s.percentage_discount_amount ?? s.discount_amount],
+          ['Additional discount', s.additional_discount_amount ?? '0'],
+          ['Total discount', s.discount_amount],
+          ['Corner premium', s.corner_premium_amount ?? '0'],
+          ['Road-facing ' + (s.road_facing_direction || 'premium'), s.road_facing_amount ?? '0'],
+          ['Due this month', s.due_this_month ?? '0'],
+          ['Earlier unpaid', s.earlier_unpaid ?? '0'],
+          ['This month only', s.month_unpaid ?? '0'],
           ['Net sale price', s.net_price],
           ['Principal recovered', s.received],
           ['Principal balance', s.balance],
@@ -239,6 +247,7 @@ export default function SalePage() {
       <Tabs value={tab} onValueChange={(v) => setSearch({ tab: v })}>
         <TabsList className="h-auto flex-wrap">
           <TabsTrigger value="schedule">Payment schedule</TabsTrigger>
+          <TabsTrigger value="documents">Sale documents & notes</TabsTrigger>
           <TabsTrigger value="versions">Price / schedule history</TabsTrigger>
           <TabsTrigger value="receipts">Receipts</TabsTrigger>
           <TabsTrigger value="followups">Follow-ups</TabsTrigger>
@@ -296,6 +305,9 @@ export default function SalePage() {
               ) : null
             }
           />
+        </TabsContent>
+        <TabsContent value="documents">
+          <SaleDocuments sale={s} />
         </TabsContent>
         <TabsContent value="versions">
           <SaleVersions sale={Number(id)} />

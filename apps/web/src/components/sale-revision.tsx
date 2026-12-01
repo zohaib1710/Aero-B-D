@@ -1,3 +1,5 @@
+import { DiscountFields } from './discount-fields';
+import { RecurringFields, RevisionShares } from './staged-plan';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
@@ -5,7 +7,6 @@ import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type SaleDetail,
-  type SimplePlan,
   type RevisionPreview,
   type SaleVersion,
   type Page,
@@ -13,7 +14,7 @@ import {
 } from '@aero-group/contracts';
 import { Button } from './ui/button';
 import { ActionDialog, ErrorState, Loading, Money, useAction } from './shared';
-import { SimplePlanFields, SchedulePreview } from './payment-plan';
+import { SchedulePreview } from './payment-plan';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { useSettled } from '@/lib/use-settled';
@@ -60,13 +61,15 @@ export function SaleRevision({ detail: d, onClose }: { detail: SaleDetail; onClo
   const client = useQueryClient(),
     s = d.sale,
     { user } = useSession();
+  const [additional, setAdditional] = useState(s.additional_discount_amount || '0');
   const [discount, setDiscount] = useState(s.discount_pct),
     [reason, setReason] = useState(''),
     [replace, setReplace] = useState(false),
     [overdue, setOverdue] = useState(false);
-  const [plan, setPlan] = useState<Pick<SimplePlan, 'period_months' | 'larger_installments'>>({
-    period_months: 12,
-    larger_installments: 'none',
+  const [plan, setPlan] = useState({
+    period_months: 30,
+    due_day: 10,
+    recurring: { monthly: 36, quarterly: 25, semiannual: 0 },
   });
   const key = useRef({ body: '', key: crypto.randomUUID() });
   const lookup = useQuery({ queryKey: ['lookups'], queryFn: () => api<Lookups>('/lookups') });
@@ -74,6 +77,7 @@ export function SaleRevision({ detail: d, onClose }: { detail: SaleDetail; onClo
   const discountReady = discount.trim() !== '';
   const body = {
     discount_pct: Number(discount),
+    additional_discount_amount: additional,
     reason,
     include_overdue: replace && overdue,
     plan: replace ? { mode: 'replace' as const, ...plan } : { mode: 'keep' as const },
@@ -81,8 +85,9 @@ export function SaleRevision({ detail: d, onClose }: { detail: SaleDetail; onClo
   };
   const settled = useSettled(body),
     current = JSON.stringify(body) === JSON.stringify(settled);
-  const preview = useQuery({
+  const preview = useQuery<RevisionPreview>({
     queryKey: ['revision-preview', s.sale_id, settled],
+    placeholderData: (previous) => previous,
     queryFn: ({ signal }) =>
       api<RevisionPreview>(`/sales/${s.sale_id}/revisions/preview`, {
         method: 'POST',
@@ -108,21 +113,14 @@ export function SaleRevision({ detail: d, onClose }: { detail: SaleDetail; onClo
       title="Change discount / payment plan"
       description={`Shop ${s.shop_no}. Paid principal and accrued fees are preserved. Every change creates a historical version.`}
     >
-      <label className="field">
-        <span>Discount (%)</span>
-        <Input
-          aria-label="Discount (%)"
-          required
-          type="number"
-          min="0"
-          max="99.99"
-          step="0.01"
-          value={discount}
-          readOnly={tenant || !lookup.data}
-          onChange={(e) => setDiscount(e.target.value)}
-        />
-        {tenant && <small>Fixed, preapproved Tanant floor discount.</small>}
-      </label>
+      <DiscountFields
+        percentage={discount}
+        additional={additional}
+        onPercentage={setDiscount}
+        onAdditional={setAdditional}
+        fixed={tenant || !lookup.data}
+        applied={preview.data?.discount_pct}
+      />
       {lookup.error && <ErrorState error={lookup.error} retry={() => lookup.refetch()} />}
       <label className="field">
         <span>Future payment dates</span>
@@ -139,7 +137,13 @@ export function SaleRevision({ detail: d, onClose }: { detail: SaleDetail; onClo
       </label>
       {replace ? (
         <>
-          <SimplePlanFields value={plan} onChange={setPlan} />
+          <RecurringFields value={plan} onChange={setPlan} />
+          <RevisionShares
+            value={plan}
+            net={preview.data?.net_price}
+            remaining={preview.data?.remaining}
+            onChange={(recurring) => setPlan({ ...plan, recurring })}
+          />
           <p className="muted text-sm">Replacement installments start one month from today.</p>
           {['admin', 'manager'].includes(user?.role || '') && (
             <label className="flex gap-3 items-start text-sm">
@@ -187,6 +191,18 @@ export function SaleRevision({ detail: d, onClose }: { detail: SaleDetail; onClo
               <div>
                 <small>Revised net price</small>
                 <Money value={preview.data.net_price} />
+              </div>
+              <div>
+                <small>Percentage discount amount</small>
+                <Money value={preview.data.percentage_discount_amount || '0'} />
+              </div>
+              <div>
+                <small>Additional discount</small>
+                <Money value={preview.data.additional_discount_amount || '0'} />
+              </div>
+              <div>
+                <small>Saved corner premium</small>
+                <Money value={preview.data.corner_premium_amount || '0'} />
               </div>
               <div>
                 <small>Principal received</small>
@@ -281,6 +297,12 @@ export function SaleVersions({ sale }: { sale: number }) {
             <p className="muted text-sm">
               Original property price <Money value={v.price.list_price} /> · Discount{' '}
               {v.price.discount_pct}% · Net <Money value={v.price.net_price} />
+            </p>
+            <p className="muted text-sm">
+              Additional discount <Money value={v.price.additional_discount_amount || '0'} />;
+              corner premium <Money value={v.price.corner_premium_amount || '0'} />; road-facing{' '}
+              {v.price.road_facing_direction || 'premium'}{' '}
+              <Money value={v.price.road_facing_amount || '0'} />.
             </p>
             <PdfActions kind="schedule" filters={{ sale_id: sale, version: v.version }} />
             <SchedulePreview rows={v.schedule} />

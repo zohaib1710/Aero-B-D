@@ -98,7 +98,7 @@ for (const [name, filters, expected] of cases)
   });
 it('preserves baseline totals and enforces officer scope before every aggregation', async () => {
   const legacy = (await state.db!.query<{ d: unknown }>('SELECT api_dashboard() d')).rows[0].d;
-  expect(await dashboard(admin, {})).toEqual(legacy);
+  expect(await dashboard(admin, {})).toMatchObject(legacy as object);
   const officer = { ...admin, id: 4, role: 'officer' as const };
   expect(await dashboard(officer, { officer_id: 5 })).toEqual(await dashboard(officer, {}));
   expect(await recoveryAlerts(officer, { officer_id: 5 })).toEqual(

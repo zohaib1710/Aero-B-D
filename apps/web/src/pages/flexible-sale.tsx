@@ -1,24 +1,37 @@
-import { NativeSelect } from '@/components/ui/native-select';
-import { Input } from '@/components/ui/input';
+import { InstrumentFields, CompletenessChecklist } from '@/components/application-particulars';
+import type { InstrumentDetails } from '@aero-group/contracts';
 import { useRef, useState } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
+  businessDate,
   type Customer,
   type Page,
   type Lookups,
-  type SimplePlan,
   type FlexiblePreview,
+  type StagedPlan,
 } from '@aero-group/contracts';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
-import { PageHeader, SearchBox, Loading, ErrorState, Money, useAction } from '@/components/shared';
-import { SimplePlanFields, SchedulePreview } from '@/components/payment-plan';
+import {
+  PageHeader,
+  SearchBox,
+  Loading,
+  ErrorState,
+  Money,
+  useAction,
+  Field,
+} from '@/components/shared';
+import { DiscountFields } from '@/components/discount-fields';
+import { StagePlanEditor, defaultStages, portion } from '@/components/staged-plan';
+import { SchedulePreview } from '@/components/payment-plan';
 import { api, params } from '@/lib/api';
 import { useSession } from '@/lib/session';
-
 import { useSettled } from '@/lib/use-settled';
+type Shop = { id: number; shop_no: string; floor: string; rate_per_sqft: string };
 export default function FlexibleSale() {
-  const [chosenShop, setChosenShop] = useState<{ id: number; shop_no: string; floor: string }>();
   const [search] = useSearchParams(),
     navigate = useNavigate(),
     { user } = useSession();
@@ -28,14 +41,28 @@ export default function FlexibleSale() {
     [term, setTerm] = useState(''),
     [shopTerm, setShopTerm] = useState(''),
     [floor, setFloor] = useState('');
-  const [discount, setDiscount] = useState('10');
-  const [plan, setPlan] = useState<SimplePlan>({
-    booking_amount: '',
-    period_months: 12,
-    larger_installments: 'none',
-  });
+  const [chosenShop, setChosenShop] = useState<Shop>(),
+    [discount, setDiscount] = useState('10'),
+    [additional, setAdditional] = useState('0'),
+    [bookingDate, setBookingDate] = useState(businessDate()),
+    [historicalRate, setHistoricalRate] = useState<string | undefined>(),
+    [backdateReason, setBackdateReason] = useState(''),
+    [notes, setNotes] = useState('');
+  const [plan, setPlan] = useState<StagedPlan>(defaultStages),
+    [bookingEntry, setBookingEntry] = useState<{ mode: 'percentage' | 'amount'; value: string }>({
+      mode: 'percentage',
+      value: '10',
+    });
   const [method, setMethod] = useState('cash'),
-    [reference, setReference] = useState('');
+    [reference, setReference] = useState(''),
+    [paymentNote, setPaymentNote] = useState('');
+  const [applicationPlace, setApplicationPlace] = useState('Karachi'),
+    [nomineeOverride, setNomineeOverride] = useState(false),
+    [nominee, setNominee] = useState({ name: '', cnic: '', relationship: '' });
+  const [instrument, setInstrument] = useState<InstrumentDetails>({
+    not_applicable: [],
+    on_account_of: 'Booking',
+  });
   const key = useRef({ body: '', key: crypto.randomUUID() });
   const lookups = useQuery({ queryKey: ['lookups'], queryFn: () => api<Lookups>('/lookups') });
   const customers = useQuery({
@@ -51,40 +78,89 @@ export default function FlexibleSale() {
   const shops = useQuery({
     queryKey: ['available-shops', floor, shopTerm],
     queryFn: ({ signal }) =>
-      api<Page<{ id: number; shop_no: string; floor: string }>>(
+      api<Page<Shop>>(
         '/shops?' + params({ floor_id: floor, q: shopTerm, status: 'available', pageSize: 100 }),
         { signal },
       ),
   });
+  const shopOptions = [...(shops.data?.items || [])];
+  if (
+    chosenShop &&
+    chosenShop.id === Number(shop) &&
+    !shopOptions.some((s) => s.id === chosenShop.id)
+  )
+    shopOptions.unshift(chosenShop);
+  const options = [...(customers.data?.items || [])];
+  if (selected.data && !options.some((c) => c.id === selected.data.customer.id))
+    options.unshift(selected.data.customer);
+  const currentShop = shopOptions.find((s) => s.id === Number(shop));
   const tenant = !!lookups.data?.types.find((t) => t.id === selected.data?.customer.type_id)
     ?.tenant_discounted;
-  const discountReady = tenant || discount.trim() !== '';
+  const past = bookingDate < businessDate(),
+    discountReady = (tenant || discount.trim() !== '') && additional.trim() !== '';
   const priceBody = {
     customer_id: Number(customer),
     shop_id: Number(shop),
     ...(!tenant ? { discount_pct: Number(discount) } : {}),
+    additional_discount_amount: additional,
+    booking_date: bookingDate,
+    ...(past ? { historical_rate: historicalRate ?? currentShop?.rate_per_sqft ?? '' } : {}),
   };
-  const priceInput = useSettled(priceBody);
-  const priceCurrent = JSON.stringify(priceBody) === JSON.stringify(priceInput);
+  const priceInput = useSettled(priceBody),
+    priceCurrent = JSON.stringify(priceBody) === JSON.stringify(priceInput);
   const quote = useQuery({
     queryKey: ['sale-pricing', priceInput],
     queryFn: ({ signal }) =>
       api<FlexiblePreview>('/sales/pricing', { method: 'POST', body: priceInput, signal }),
-    enabled: !!customer && !!shop && !!selected.data && discountReady,
+    enabled: !!customer && !!shop && !!selected.data && discountReady && !!bookingDate,
     retry: false,
   });
-  const body = { ...priceBody, plan },
+  const actualPlan = {
+    ...plan,
+    booking_amount:
+      bookingEntry.mode === 'percentage'
+        ? quote.data
+          ? portion(quote.data.net_price, bookingEntry.value)
+          : ''
+        : bookingEntry.value,
+  };
+  const body = {
+      ...priceBody,
+      plan: actualPlan,
+      application: {
+        place: applicationPlace,
+        ...(nomineeOverride ? { nominee_override: nominee } : {}),
+      },
+    },
     settled = useSettled(body),
-    isCurrent = JSON.stringify(body) === JSON.stringify(settled);
+    isCurrent = JSON.stringify(body) === JSON.stringify(settled) && priceCurrent;
   const preview = useQuery({
     queryKey: ['sale-preview', settled],
     queryFn: ({ signal }) =>
       api<FlexiblePreview>('/sales/preview', { method: 'POST', body: settled, signal }),
     enabled:
-      !!customer && !!shop && !!selected.data && discountReady && Number(plan.booking_amount) > 0,
+      !!customer &&
+      !!shop &&
+      !!selected.data &&
+      discountReady &&
+      Number(actualPlan.booking_amount) > 0,
     retry: false,
   });
-  const action = useAction(async (payload: unknown) => {
+  const action = useAction(async () => {
+    if (!preview.data) return;
+    const payload = {
+      ...body,
+      officer_id: officer ? Number(officer) : undefined,
+      payment: {
+        mode: method,
+        instrument_details: instrument,
+        ...(method !== 'cash' ? { reference } : {}),
+        public_note: paymentNote,
+      },
+      backdate_reason: past ? backdateReason : undefined,
+      public_notes: notes,
+      preview_token: preview.data.preview_token,
+    };
     const hash = JSON.stringify(payload);
     if (hash !== key.current.body) key.current = { body: hash, key: crypto.randomUUID() };
     return api<{ sale_id: number }>('/sales', {
@@ -93,43 +169,61 @@ export default function FlexibleSale() {
       key: key.current.key,
     });
   }, 'Sale and booking payment recorded');
-  const options = [...(customers.data?.items || [])];
-  const shopOptions = [...(shops.data?.items || [])];
-  if (
-    chosenShop &&
-    Number(shop) === chosenShop.id &&
-    !shopOptions.some((s) => s.id === chosenShop.id)
-  )
-    shopOptions.unshift(chosenShop);
-  if (selected.data && !options.some((c) => c.id === selected.data.customer.id))
-    options.unshift(selected.data.customer);
   return (
     <>
       <PageHeader
         eyebrow="Sales"
         title="New shop sale"
-        description="Choose the booking amount and monthly plan, then review the schedule."
+        description="Record the booking date, price and staged payment plan, then review the complete schedule."
       />
       <form
         className="split-form"
         onSubmit={async (e) => {
           e.preventDefault();
-          if (!preview.data || !isCurrent || preview.isFetching) return;
+          if (
+            !preview.data ||
+            !preview.data.application_checklist?.complete ||
+            !isCurrent ||
+            preview.isFetching
+          )
+            return;
           try {
-            const result = await action.mutateAsync({
-              ...body,
-              officer_id: officer ? Number(officer) : undefined,
-              payment: { mode: method, ...(method !== 'cash' ? { reference } : {}) },
-              preview_token: preview.data.preview_token,
-            });
-            navigate(`/sales/${(result as { sale_id: number }).sale_id}`);
+            const saved = await action.mutateAsync();
+            if (saved) navigate(`/sales/${(saved as { sale_id: number }).sale_id}?created=1`);
           } catch {
-            /* The mutation exposes the recoverable error below without losing form values. */
+            /* Preserve inputs. */
           }
         }}
       >
         <section className="panel space-y-5">
           <h2>Customer and property</h2>
+          <details className="space-y-3">
+            <summary>Application particulars</summary>
+            <Field label="Application place">
+              <Input
+                value={applicationPlace}
+                onChange={(e) => setApplicationPlace(e.target.value)}
+              />
+            </Field>
+            <label className="flex gap-2">
+              <input
+                type="checkbox"
+                checked={nomineeOverride}
+                onChange={(e) => setNomineeOverride(e.target.checked)}
+              />
+              Use a sale-specific nominee
+            </label>
+            {nomineeOverride &&
+              Object.entries(nominee).map(([field, value]) => (
+                <Field key={field} label={'Nominee ' + field}>
+                  <Input
+                    value={value}
+                    onChange={(e) => setNominee({ ...nominee, [field]: e.target.value })}
+                  />
+                </Field>
+              ))}
+          </details>
+
           <SearchBox
             label="Search customers"
             value={term}
@@ -191,6 +285,7 @@ export default function FlexibleSale() {
               onChange={(e) => {
                 setShop(e.target.value);
                 setChosenShop(shopOptions.find((s) => s.id === Number(e.target.value)));
+                setHistoricalRate(undefined);
               }}
             >
               <option value="">Choose a shop…</option>
@@ -221,68 +316,97 @@ export default function FlexibleSale() {
               </label>
             </details>
           )}
-          <h2>Booking and payment plan</h2>
-          <label className="field">
-            <span>Booking amount (PKR)</span>
+
+          <h2>Dates and pricing</h2>
+          <Field label="Booking date">
             <Input
-              aria-label="Booking amount (PKR)"
-              aria-describedby="booking-help"
-              type="number"
-              min="0.01"
-              step="0.01"
+              type="date"
               required
-              value={plan.booking_amount}
-              onChange={(e) => setPlan({ ...plan, booking_amount: e.target.value })}
+              max={businessDate()}
+              value={bookingDate}
+              onChange={(e) => setBookingDate(e.target.value)}
             />
-            <small id="booking-help">
-              This is also the initial payment recorded with the sale.
-            </small>
-          </label>
-          <label className="field">
-            <span>Discount (%)</span>
-            <Input
-              type="number"
-              min="0"
-              max="99.99"
-              step="0.01"
-              aria-label="Discount (%)"
-              required
-              readOnly={tenant}
-              value={tenant ? quote.data?.discount_pct || '' : discount}
-              onChange={(e) => setDiscount(e.target.value)}
-            />
-            {tenant && <small>The tenant floor discount is fixed and preapproved.</small>}
-          </label>
-          {!discountReady ? (
-            <p className="field-error">Enter a discount, or 0 for no discount.</p>
+          </Field>
+          {past && (
+            <>
+              <Field
+                label="Historical rate per square foot (PKR)"
+                hint="Starts at today's inventory rate; editing this does not change inventory."
+              >
+                <Input
+                  type="number"
+                  required
+                  min="0.01"
+                  step="0.01"
+                  value={historicalRate ?? currentShop?.rate_per_sqft ?? ''}
+                  onChange={(e) => setHistoricalRate(e.target.value)}
+                />
+              </Field>
+              <Field label="Reason for past booking date">
+                <Textarea
+                  required
+                  minLength={3}
+                  maxLength={1000}
+                  value={backdateReason}
+                  onChange={(e) => setBackdateReason(e.target.value)}
+                />
+              </Field>
+            </>
+          )}
+          <DiscountFields
+            percentage={tenant ? quote.data?.discount_pct || '' : discount}
+            additional={additional}
+            onPercentage={setDiscount}
+            onAdditional={setAdditional}
+            fixed={tenant}
+            applied={quote.data?.discount_pct}
+          />
+          {quote.error && <ErrorState error={quote.error} retry={() => quote.refetch()} />}
+          {!customer || !shop ? (
+            <p className="muted">Choose a customer and shop to start.</p>
           ) : !priceCurrent || quote.isFetching ? (
             <Loading />
-          ) : quote.error ? (
-            <ErrorState error={quote.error} />
           ) : (
             quote.data && (
-              <div className="summary-strip !grid-cols-2">
-                {[
-                  ['Current rate per sq ft', quote.data.rate_per_sqft],
-                  ['Original property price', quote.data.list_price],
-                  ['Discount amount', quote.data.discount_amount],
-                  ['Net price', quote.data.net_price],
-                ].map(([label, value]) => (
-                  <div className="summary-item" key={label}>
-                    <span>{label}</span>
-                    <Money value={value} />
-                  </div>
-                ))}
-              </div>
+              <>
+                <div className="summary-strip !grid-cols-2">
+                  {[
+                    ['Original property price', quote.data.list_price],
+                    [
+                      'Percentage discount',
+                      quote.data.percentage_discount_amount ?? quote.data.discount_amount,
+                    ],
+                    ['Additional discount', additional],
+                    ['Total discount', quote.data.discount_amount],
+                    ['Corner premium', quote.data.corner_premium_amount ?? '0'],
+                    [
+                      'Road-facing ' + (quote.data.road_facing_direction || 'premium'),
+                      quote.data.road_facing_amount ?? '0',
+                    ],
+                    ['Final property price', quote.data.net_price],
+                  ].map(([label, value]) => (
+                    <div key={label} className="summary-item">
+                      <span>{label}</span>
+                      <Money value={value} />
+                    </div>
+                  ))}
+                </div>
+                {quote.data.corner_classification === null && (
+                  <p className="muted text-sm">Corner status not set; no premium applied.</p>
+                )}
+                <h2>Booking and payment plan</h2>
+                <StagePlanEditor
+                  value={actualPlan}
+                  onChange={setPlan}
+                  net={quote.data.net_price}
+                  bookingEntry={bookingEntry}
+                  setBookingEntry={setBookingEntry}
+                />
+              </>
             )
           )}
-          <SimplePlanFields
-            value={plan}
-            onChange={(values) => setPlan({ ...plan, ...values })}
-            disabled={!!quote.data && Number(plan.booking_amount) === Number(quote.data.net_price)}
-          />
-          <label className="field">
-            <span>Payment method</span>
+          <h2>Booking payment received</h2>
+          <Field label="Payment method">
             <NativeSelect
               aria-label="Payment method"
               value={method}
@@ -301,113 +425,113 @@ export default function FlexibleSale() {
                 </option>
               ))}
             </NativeSelect>
-          </label>
+          </Field>
           {method !== 'cash' && (
-            <label className="field">
-              <span>{method === 'mom' ? 'MoM reference' : 'Payment / cheque reference'}</span>
+            <Field label={method === 'mom' ? 'MoM reference' : 'Payment / cheque reference'}>
               <Input
-                value={reference}
                 required={['cheque', 'mom'].includes(method)}
                 maxLength={100}
+                value={reference}
                 onChange={(e) => setReference(e.target.value)}
               />
-            </label>
+            </Field>
           )}
-          {method !== 'cash' && (
-            <p className="notice notice-text">
-              The booking will remain unpaid until admin, manager, or accounts staff confirms this
-              payment.
-            </p>
-          )}
-          {action.error && (
-            <ErrorState
-              error={action.error}
-              retry={() => {
-                action.reset();
-                preview.refetch();
-                shops.refetch();
+          <p className="muted text-sm">
+            {method === 'cash'
+              ? 'Cash confirms immediately.'
+              : 'The booking will remain unpaid until this payment is manually confirmed.'}
+          </p>
+          <details>
+            <summary className="cursor-pointer text-sm">Customer-facing notes</summary>
+            <div className="space-y-4 mt-4">
+              <Field
+                label="Sale notes"
+                hint="Printed on the sale document. Internal follow-ups stay private."
+              >
+                <Textarea
+                  value={notes}
+                  maxLength={4000}
+                  onChange={(e) => setNotes(e.target.value)}
+                />
+              </Field>
+              <Field label="Booking payment note">
+                <Textarea
+                  value={paymentNote}
+                  maxLength={2000}
+                  onChange={(e) => setPaymentNote(e.target.value)}
+                />
+              </Field>
+            </div>
+          </details>
+          {action.error && <ErrorState error={action.error} />}
+
+          <InstrumentFields mode={method} value={instrument} onChange={setInstrument} />
+          <CompletenessChecklist
+            checklist={preview.data?.application_checklist}
+            customer={customer}
+          />
+          {!!customer && !!shop && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={preview.isFetching}
+              onClick={() => {
+                void selected.refetch();
+                void quote.refetch();
+                void preview.refetch();
               }}
-            />
+            >
+              Recheck application details
+            </Button>
           )}
           <Button
+            type="submit"
             disabled={
               !preview.data ||
-              !discountReady ||
-              !!preview.error ||
+              !preview.data.application_checklist?.complete ||
               !isCurrent ||
               preview.isFetching ||
-              action.isPending ||
+              !!preview.error ||
               !!quote.error ||
-              !priceCurrent ||
-              quote.isFetching
+              action.isPending ||
+              (method !== 'cash' &&
+                !(['bank', 'branch', 'instrument_date'] as const).every(
+                  (k) => instrument[k] || instrument.not_applicable.includes(k),
+                )) ||
+              (past && backdateReason.trim().length < 3)
             }
-            type="submit"
           >
-            {action.isPending ? 'Saving…' : 'Create sale and record booking'}
+            {action.isPending ? 'Saving...' : 'Create sale and record booking'}
           </Button>
         </section>
-        <section className="panel preview-panel space-y-5">
+        <section className="panel preview-panel space-y-5" aria-label="Schedule review">
           <h2>Review payment schedule</h2>
-          <p className="muted text-sm">Review all dates and amounts before creating the sale.</p>
+          <p className="muted text-sm">
+            Dates and amounts below are calculated by the server. Work-start payments remain undated
+            until an admin records work started.
+          </p>
           {!customer || !shop ? (
-            <p className="notice notice-text">Choose a customer and shop to start.</p>
-          ) : !discountReady ? (
-            <p className="notice notice-text">Enter a discount to review the price and schedule.</p>
-          ) : !Number(plan.booking_amount) ? (
-            <p className="notice notice-text">
-              Enter a booking amount to see the monthly payment schedule.
-            </p>
-          ) : !isCurrent || preview.isPending ? (
+            <p className="muted">Choose a customer and shop to review the schedule.</p>
+          ) : !isCurrent || preview.isFetching ? (
             <Loading />
-          ) : quote.error ? (
-            <p className="notice notice-text">
-              Resolve the pricing issue in the sale details before continuing.
-            </p>
           ) : preview.error ? (
             <ErrorState error={preview.error} />
-          ) : (
-            preview.data && (
-              <>
-                <div className="summary-strip !mt-0 !grid-cols-2">
-                  <div className="summary-item">
-                    <span>Net property price</span>
-                    <Money value={preview.data.net_price} />
-                  </div>
-                  <div className="summary-item">
-                    <span>Discount</span>
-                    {preview.data.discount_pct}%
-                  </div>
-                  <div className="summary-item">
-                    <span>Booking payment</span>
-                    <Money value={plan.booking_amount} />
-                  </div>
-                  <div className="summary-item">
-                    <span>Remaining balance</span>
-                    <Money value={preview.data.remaining_balance!} />
-                  </div>
-                  {preview.data.schedule.length > 1 && (
-                    <>
-                      <div className="summary-item">
-                        <span>Ordinary installment</span>
-                        <Money value={preview.data.ordinary_installment!} />
-                      </div>
-                      {Number(preview.data.larger_installment) > 0 && (
-                        <div className="summary-item">
-                          <span>Larger installment</span>
-                          <Money value={preview.data.larger_installment!} />
-                        </div>
-                      )}
-                    </>
-                  )}
+          ) : preview.data ? (
+            <>
+              <div className="summary-strip !grid-cols-2">
+                <div className="summary-item">
+                  <span>Final property price</span>
+                  <Money value={preview.data.net_price} />
                 </div>
-                <p className="muted text-sm">
-                  Booking is dated today. Monthly payments start one month later. Larger
-                  installments are double the ordinary amount; the final payment includes any
-                  rounding adjustment.
-                </p>
-                <SchedulePreview rows={preview.data.schedule} />
-              </>
-            )
+                <div className="summary-item">
+                  <span>Remaining after booking</span>
+                  <Money value={preview.data.remaining_balance} />
+                </div>
+              </div>
+              <SchedulePreview rows={preview.data.schedule} />
+            </>
+          ) : (
+            <p className="muted">Enter a booking amount and the stage due dates.</p>
           )}
         </section>
       </form>

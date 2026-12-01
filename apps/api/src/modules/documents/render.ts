@@ -1,3 +1,4 @@
+import { renderPacket, type PacketDocument } from './packet.js';
 import PDFDocument from 'pdfkit';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -5,6 +6,7 @@ import { business } from '@aero-group/contracts';
 import { pdfMoney, renderReceipt, type ReceiptDocument } from './receipt.js';
 const require = createRequire(import.meta.url);
 export type Report = {
+  packet?: PacketDocument;
   title: string;
   identity?: string;
   scope: string;
@@ -15,6 +17,8 @@ export type Report = {
   landscape?: boolean;
   receipt?: ReceiptDocument;
   summary?: string[];
+  customerDocument?: boolean;
+  sections?: { title: string; body: string }[];
 };
 const money = pdfMoney;
 const text = (value: unknown) =>
@@ -28,6 +32,7 @@ const text = (value: unknown) =>
         }).format(value)
       : String(value);
 export function renderReport(report: Report) {
+  if (report.packet) return renderPacket(report.packet);
   if (report.receipt) return renderReceipt(report.receipt, report.company);
   const doc = new PDFDocument({
     size: 'A4',
@@ -105,7 +110,7 @@ export function renderReport(report: Report) {
       .text(value, 36, doc.y, { width, lineGap: 3 });
     doc.moveDown(0.4);
   };
-  line('Scope: ' + report.scope);
+  if (!report.customerDocument) line('Scope: ' + report.scope);
   line(
     'Generated: ' +
       new Intl.DateTimeFormat('en-GB', {
@@ -190,6 +195,27 @@ export function renderReport(report: Report) {
   for (const note of report.notes || []) {
     if (doc.y > doc.page.height - 100) doc.addPage();
     line(note);
+  }
+  for (const section of report.sections || []) {
+    doc.addPage();
+    doc
+      .font('InterBold')
+      .fontSize(12)
+      .fillColor('#005288')
+      .text(section.title, 36, doc.y, { width });
+    doc.moveDown(0.6);
+    for (const paragraph of section.body.split(/\r?\n/).filter(Boolean)) line(paragraph, 8);
+  }
+  if (report.customerDocument) {
+    if (doc.y > doc.page.height - 160) doc.addPage();
+    doc.moveDown(2);
+    line('Date: ____________________');
+    doc.moveDown(2);
+    line(
+      'Applicant / allottee: ____________________    Joint applicant (if any): ____________________',
+    );
+    doc.moveDown(2);
+    line('Booked by: ____________________    Authorized signature: ____________________');
   }
   const pages = doc.bufferedPageRange();
   for (let p = 0; p < pages.count; p++) {

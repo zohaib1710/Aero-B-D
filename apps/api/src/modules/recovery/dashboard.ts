@@ -10,7 +10,7 @@ export async function dashboard(staff: Staff, filters: SaleFilters): Promise<Das
       'totals',(SELECT jsonb_build_object('sales',count(*)::int,'sale_value',COALESCE(sum(net_price),0)::text,
         'received',COALESCE(sum(received),0)::text,'balance',COALESCE(sum(balance),0)::text,
         'overdue_amount',COALESCE(sum(overdue_amount),0)::text,'pending_amount',COALESCE(sum(pending_amount),0)::text,
-        'late_fees',COALESCE(sum(fee_due),0)::text) FROM s),
+        'late_fees',COALESCE(sum(fee_due),0)::text,'due_this_month',COALESCE(sum(due_this_month),0)::text,'earlier_unpaid',COALESCE(sum(earlier_unpaid),0)::text,'month_unpaid',COALESCE(sum(month_unpaid),0)::text) FROM s),
       'by_status',(SELECT COALESCE(jsonb_object_agg(status,jsonb_build_object('count',n,'amount',amount)),'{}'::jsonb)
         FROM (SELECT status,count(*)::int n,CASE status WHEN 'complete' THEN sum(net_price)
           WHEN 'overdue' THEN sum(overdue_amount) ELSE sum(pending_amount) END::text amount FROM s GROUP BY status) st),

@@ -1,3 +1,4 @@
+import { checkInstrument } from '../documents/packets.js';
 import { z } from 'zod';
 import { Decimal } from 'decimal.js';
 import {
@@ -20,6 +21,8 @@ const previewInput = z.object({
   amount: positiveAmount,
   purpose: z.enum(['ordinary', 'extra']).default('ordinary'),
   received_on: date.optional(),
+  backdate_reason: z.string().trim().min(3).max(1000).optional(),
+  public_note: z.string().max(2000).optional(),
 });
 const decisionInput = z.object({
   action: z.enum(['confirm', 'reverse', 'bounce']),
@@ -48,6 +51,10 @@ async function outcome(sale: number) {
 export async function preview(staff: Staff, body: unknown) {
   const p = previewInput.parse(body);
   await assertAccess(staff, p.sale_id);
+  await query(
+    "SELECT set_config('app.payment_backdate',$1,true),set_config('app.payment_note',$2,true)",
+    [p.backdate_reason || '', p.public_note || ''],
+  );
   const state = await saleState(p.sale_id);
   const lines = (await query('SELECT * FROM fn_preview_allocation($1,$2)', [p.sale_id, p.amount]))
     .rows;
@@ -76,7 +83,16 @@ export async function preview(staff: Staff, body: unknown) {
 export async function record(staff: Staff, key: unknown, body: unknown) {
   const p = receiptSchema.parse(body);
   return command(staff, key, 'receipts', p, async () => {
+    checkInstrument(p.mode, p.instrument_details);
     const current = await preview(staff, p);
+    await query("SELECT set_config('app.instrument_details',$1,true)", [
+      JSON.stringify({
+        ...p.instrument_details,
+        on_account_of:
+          p.instrument_details?.on_account_of ||
+          (p.purpose === 'extra' ? 'Extra payment' : 'Installment payment'),
+      }),
+    ]);
     checkPreview(current.preview_token, p.preview_token);
     if (current.expected_version !== p.expected_version)
       throw new HttpError(409, 'STALE_VERSION', 'Refresh the payment preview');
@@ -118,7 +134,7 @@ export async function decisionPreview(staff: Staff, record: number, body: unknow
     ).rows[0].amount;
     const future = (
       await query(
-        'SELECT count(*)::int n FROM installments WHERE sale_id=$1 AND due_date>current_date AND NOT retired AND amount>paid_amount',
+        'SELECT count(*)::int n FROM installments WHERE sale_id=$1 AND (due_date>current_date OR due_date IS NULL) AND NOT retired AND amount>paid_amount',
         [r.sale_id],
       )
     ).rows[0].n;

@@ -9,6 +9,7 @@ const schema = z.object({
   APP_URL: z.string().url().default('http://localhost:5173'),
   DATABASE_URL: z.string().optional(),
   DATABASE_SSL: z.enum(['true', 'false']).default('true'),
+  DATABASE_CA_CERT: z.string().optional(),
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(20).default(5),
   SUPABASE_URL: z.string().url().optional(),
   SUPABASE_ANON_KEY: z.string().optional(),

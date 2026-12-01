@@ -1,3 +1,5 @@
+import { RoadPricing } from '@/components/road-pricing';
+import { Construction, TermsEditor } from '@/components/staged-administration';
 import { NativeSelect } from '@/components/ui/native-select';
 import { FloorSalesSummary } from '@/components/floor-sales';
 import { useState } from 'react';
@@ -101,8 +103,49 @@ function Configuration({ kind }: { kind: 'floors' | 'customer-types' | 'shops' }
             },
             { name: 'area_sqft', label: 'Area (square feet)', type: 'number' },
             { name: 'rate_per_sqft', label: 'Rate per square foot (PKR)', type: 'number' },
+            {
+              name: 'dimensions',
+              label: 'Dimensions',
+              nullable: true,
+              hint: 'Display only; square-foot area determines price.',
+            },
+            {
+              name: 'is_road_facing',
+              label: 'Road-facing',
+              type: 'select',
+              nullable: true,
+              options: [
+                { value: '', label: 'Not recorded' },
+                { value: 'true', label: 'Yes' },
+                { value: 'false', label: 'No' },
+              ],
+            },
+            {
+              name: 'is_corner',
+              label: 'Corner classification',
+              type: 'select',
+              nullable: true,
+              options: [
+                { value: '', label: 'Not specified' },
+                { value: 'true', label: 'Corner shop' },
+                { value: 'false', label: 'Non-corner shop' },
+              ],
+            },
+            {
+              name: 'corner_premium_pct',
+              label: 'Corner premium (%)',
+              type: 'number',
+              numeric: true,
+              min: 0,
+            },
             ...(edit
-              ? [{ name: 'reason', label: 'Reason for rate change', type: 'textarea' as const }]
+              ? [
+                  {
+                    name: 'reason',
+                    label: 'Reason for inventory/pricing change',
+                    type: 'textarea' as const,
+                  },
+                ]
               : []),
           ];
   const schema =
@@ -208,14 +251,37 @@ function Configuration({ kind }: { kind: 'floors' | 'customer-types' | 'shops' }
             schema={schema}
             fields={
               kind === 'shops' && edit?.status !== 'available' && edit
-                ? fields.filter((f) => ['rate_per_sqft', 'reason'].includes(f.name))
+                ? fields.filter((f) =>
+                    [
+                      'rate_per_sqft',
+                      'is_corner',
+                      'corner_premium_pct',
+                      'reason',
+                      'dimensions',
+                      'is_road_facing',
+                    ].includes(f.name),
+                  )
                 : fields
             }
-            defaults={edit || { sort_order: 0, floor_id: lookup.data?.floors[0]?.id }}
+            defaults={
+              edit || {
+                sort_order: 0,
+                floor_id: lookup.data?.floors[0]?.id,
+                corner_premium_pct: 10,
+                is_corner: null,
+              }
+            }
             onSubmit={async (data) => {
               await action.mutateAsync(
                 kind === 'shops' && edit && edit.status !== 'available'
-                  ? { rate_per_sqft: data.rate_per_sqft, reason: data.reason }
+                  ? {
+                      rate_per_sqft: data.rate_per_sqft,
+                      dimensions: data.dimensions,
+                      is_road_facing: data.is_road_facing,
+                      is_corner: data.is_corner,
+                      corner_premium_pct: data.corner_premium_pct,
+                      reason: data.reason,
+                    }
                   : data,
               );
               setEdit(undefined);
@@ -641,6 +707,8 @@ export default function Administration() {
       ? [
           ['staff', 'Staff'],
           ['business', 'Company'],
+          ['construction', 'Construction'],
+          ['terms', 'Sale terms'],
         ]
       : []),
   ];
@@ -668,6 +736,7 @@ export default function Administration() {
           </TabsContent>
         ))}
         <TabsContent value="rules">
+          <RoadPricing />
           <Rules />
         </TabsContent>
         <TabsContent value="reminders">
@@ -678,6 +747,12 @@ export default function Administration() {
         </TabsContent>
         {user.role === 'admin' && (
           <>
+            <TabsContent value="construction">
+              <Construction />
+            </TabsContent>
+            <TabsContent value="terms">
+              <TermsEditor />
+            </TabsContent>
             <TabsContent value="staff">
               <StaffAdmin />
             </TabsContent>

@@ -35,13 +35,13 @@ class MigrationClient extends pg.Client {
     await this.query("SET statement_timeout = '120s'");
   }
 }
-export function connect(url) {
+export function connect(url, { connectionTimeoutMillis = 5000 } = {}) {
   if (!url) throw Error('Set the explicitly named database connection in your environment');
   const parsed = new URL(url);
   const local = ['localhost', '127.0.0.1', '::1'].includes(parsed.hostname);
   return new MigrationClient({
     connectionString: url,
-    connectionTimeoutMillis: 5000,
+    connectionTimeoutMillis,
     ssl: local ? false : { rejectUnauthorized: true },
     options: '-c timezone=Asia/Karachi -c statement_timeout=120000',
   });

@@ -110,6 +110,11 @@ export const sales = [
   discount_amount: '0.00',
   discount_policy_id: null,
   revision: 1,
+  additional_discount_amount: '0',
+  corner_premium_amount: '0',
+  due_this_month: s.overdue_amount,
+  earlier_unpaid: s.overdue_amount,
+  month_unpaid: '0',
 }));
 const schedule = [
   {
@@ -209,7 +214,13 @@ const reminders = [
 ];
 export async function fixtures(
   page: Page,
-  options: { officer?: boolean; error?: boolean; guest?: boolean; tenant?: boolean } = {},
+  options: {
+    officer?: boolean;
+    error?: boolean;
+    guest?: boolean;
+    tenant?: boolean;
+    largeAmounts?: boolean;
+  } = {},
 ) {
   const tenantCustomer = {
     ...customer,
@@ -388,6 +399,20 @@ export async function fixtures(
             overdue_amount: sum('overdue_amount'),
             pending_amount: sum('pending_amount'),
             late_fees: sum('fee_due'),
+            due_this_month: sum('due_this_month'),
+            earlier_unpaid: sum('earlier_unpaid'),
+            month_unpaid: sum('month_unpaid'),
+            ...(options.largeAmounts
+              ? {
+                  balance: '669390203.97',
+                  received: '212105921.03',
+                  overdue_amount: '52851997.64',
+                  due_this_month: '97553178.02',
+                  earlier_unpaid: '52851997.64',
+                  month_unpaid: '44701180.38',
+                  late_fees: '801909.04',
+                }
+              : {}),
           },
           by_status: Object.fromEntries(
             ['overdue', 'pending', 'complete'].map((kind) => [
@@ -542,40 +567,79 @@ export async function fixtures(
       ]);
     else if (/\/sales\/\d+\/revisions\/preview$/.test(path)) {
       const b = route.request().postDataJSON();
-      const net = Math.round(4500000 * (1 - Number(b.discount_pct) / 100));
+      const net =
+        Math.round(4500000 * (1 - Math.round(Number(b.discount_pct) * 2) / 2 / 100) * 100) / 100 -
+        Number(b.additional_discount_amount || 0);
       const protectedDue = b.include_overdue ? 0 : 337500;
       const remaining = net - 1450000 - protectedDue;
       const rows: any[] = [];
       if (b.plan.mode === 'replace') {
-        const months = b.plan.period_months;
-        const frequency =
-          b.plan.larger_installments === 'quarterly'
-            ? 3
-            : b.plan.larger_installments === 'semiannual'
-              ? 6
-              : 0;
-        const ordinary = remaining / (months + (frequency ? Math.floor(months / frequency) : 0));
-        let allocated = 0;
-        for (let i = 1; i <= months; i++) {
-          const larger = frequency && i % frequency === 0;
-          const amount =
-            i === months
-              ? remaining - allocated
-              : Math.round(ordinary * (larger ? 2 : 1) * 100) / 100;
-          allocated += amount;
-          const date = new Date(Date.UTC(2026, 10 + i, 1));
-          date.setUTCDate(
-            Math.min(
-              29,
-              new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate(),
-            ),
-          );
-          rows.push({
-            seq: i,
-            kind: larger ? b.plan.larger_installments : 'monthly',
-            due_date: date.toISOString().slice(0, 10),
-            amount: amount.toFixed(2),
-          });
+        if (b.plan.recurring) {
+          const groups = Object.entries(b.plan.recurring).filter(([, v]) => Number(v) > 0) as [
+            string,
+            number,
+          ][];
+          const weights = groups.reduce((sum, [, v]) => sum + v, 0);
+          let allocated = 0;
+          for (let g = 0; g < groups.length; g++) {
+            const [kind, weight] = groups[g],
+              interval = kind === 'quarterly' ? 3 : kind === 'semiannual' ? 6 : 1,
+              count = Math.floor(b.plan.period_months / interval);
+            const group =
+              g === groups.length - 1
+                ? remaining - allocated
+                : Math.round(((remaining * weight) / weights) * 100) / 100;
+            allocated += group;
+            let used = 0;
+            for (let i = 1; i <= count; i++) {
+              const date = new Date(Date.UTC(2026, 10 + i * interval, 1));
+              date.setUTCDate(
+                Math.min(
+                  b.plan.due_day,
+                  new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate(),
+                ),
+              );
+              const amount = i === count ? group - used : Math.round((group / count) * 100) / 100;
+              used += amount;
+              rows.push({
+                seq: rows.length + 1,
+                kind,
+                due_date: date.toISOString().slice(0, 10),
+                amount: amount.toFixed(2),
+              });
+            }
+          }
+        } else {
+          const months = b.plan.period_months;
+          const frequency =
+            b.plan.larger_installments === 'quarterly'
+              ? 3
+              : b.plan.larger_installments === 'semiannual'
+                ? 6
+                : 0;
+          const ordinary = remaining / (months + (frequency ? Math.floor(months / frequency) : 0));
+          let allocated = 0;
+          for (let i = 1; i <= months; i++) {
+            const larger = frequency && i % frequency === 0;
+            const amount =
+              i === months
+                ? remaining - allocated
+                : Math.round(ordinary * (larger ? 2 : 1) * 100) / 100;
+            allocated += amount;
+            const date = new Date(Date.UTC(2026, 10 + i, 1));
+            date.setUTCDate(
+              Math.min(
+                29,
+                new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate(),
+              ),
+            );
+            rows.push({
+              seq: i,
+              kind: larger ? b.plan.larger_installments : 'monthly',
+              due_date: date.toISOString().slice(0, 10),
+              amount: amount.toFixed(2),
+            });
+          }
         }
       } else if (remaining > 0) {
         rows.push({
@@ -619,8 +683,10 @@ export async function fixtures(
           },
         });
       const base = 4500000,
-        discount = tenantPreview ? 30 : Number(previewBody.discount_pct ?? 10),
-        net = Math.round(base * (1 - discount / 100));
+        discount = tenantPreview ? 30 : Math.round(Number(previewBody.discount_pct ?? 10) * 2) / 2,
+        net =
+          Math.round(base * (1 - discount / 100) * 100) / 100 -
+          Number(previewBody.additional_discount_amount || 0);
       const plan = previewBody.plan;
       const generated: any[] = [];
       let total = 0;
@@ -634,39 +700,109 @@ export async function fixtures(
             due_date: '2026-11-29',
             amount: booking.toFixed(2),
           });
-        const months = plan.period_months,
-          frequency =
-            plan.larger_installments === 'quarterly'
-              ? 3
-              : plan.larger_installments === 'semiannual'
-                ? 6
-                : 0;
-        const weight = months + (frequency ? Math.floor(months / frequency) : 0),
-          normal = (net - booking) / weight;
-        if (booking < net)
-          for (let i = 1; i <= months; i++) {
-            const amount =
-              i === months
-                ? net - total
-                : Math.round(normal * (frequency && i % frequency === 0 ? 2 : 1) * 100) / 100;
+        if (plan.stages && booking < net) {
+          const add = (kind: string, due_date: string | null, amount: number) => {
+            generated.push({ seq: generated.length, kind, due_date, amount: amount.toFixed(2) });
             total += amount;
-            const original = new Date('2026-11-29T00:00:00Z');
-            const due = new Date(
-              Date.UTC(original.getUTCFullYear(), original.getUTCMonth() + i, 1),
-            );
-            due.setUTCDate(
-              Math.min(
-                29,
-                new Date(Date.UTC(due.getUTCFullYear(), due.getUTCMonth() + 1, 0)).getUTCDate(),
-              ),
-            );
-            generated.push({
-              seq: i,
-              kind: frequency && i % frequency === 0 ? plan.larger_installments : 'monthly',
-              due_date: due.toISOString().slice(0, 10),
-              amount: amount.toFixed(2),
-            });
+          };
+          for (const [kind, stage] of Object.entries(plan.stages) as [string, any][]) {
+            if (stage.percentage > 0 && kind !== 'work_start' && !stage.due_date)
+              return route.fulfill({
+                status: 400,
+                json: {
+                  error: {
+                    code: 'BUSINESS_RULE',
+                    message: 'Choose due dates for enabled payment stages.',
+                  },
+                },
+              });
+            if (stage.percentage > 0)
+              add(
+                kind,
+                kind === 'work_start' ? null : stage.due_date,
+                Math.round(net * stage.percentage) / 100,
+              );
           }
+          const remaining = net - total;
+          const weights = Object.values(plan.recurring).reduce(
+            (sum: number, v: any) => sum + Number(v),
+            0,
+          ) as number;
+          let allocated = 0;
+          const groups = Object.entries(plan.recurring).filter(([, v]) => Number(v) > 0) as [
+            string,
+            number,
+          ][];
+          for (let g = 0; g < groups.length; g++) {
+            const [kind, weight] = groups[g],
+              interval = kind === 'quarterly' ? 3 : kind === 'semiannual' ? 6 : 1,
+              count = Math.floor(plan.period_months / interval);
+            if (!count)
+              return route.fulfill({
+                status: 400,
+                json: {
+                  error: {
+                    code: 'BUSINESS_RULE',
+                    message: 'Selected period is too short for this frequency.',
+                  },
+                },
+              });
+            const budget =
+              g === groups.length - 1
+                ? remaining - allocated
+                : Math.round(((remaining * weight) / weights) * 100) / 100;
+            allocated += budget;
+            let used = 0;
+            for (let i = 1; i <= count; i++) {
+              const date = new Date((previewBody.booking_date || '2026-12-01') + 'T00:00:00Z');
+              date.setUTCDate(1);
+              date.setUTCMonth(date.getUTCMonth() + i * interval);
+              date.setUTCDate(
+                Math.min(
+                  plan.due_day,
+                  new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate(),
+                ),
+              );
+              const amount = i === count ? budget - used : Math.round((budget / count) * 100) / 100;
+              used += amount;
+              add(kind, date.toISOString().slice(0, 10), amount);
+            }
+          }
+        } else if (!plan.stages) {
+          const months = plan.period_months,
+            frequency =
+              plan.larger_installments === 'quarterly'
+                ? 3
+                : plan.larger_installments === 'semiannual'
+                  ? 6
+                  : 0;
+          const weight = months + (frequency ? Math.floor(months / frequency) : 0),
+            normal = (net - booking) / weight;
+          if (booking < net)
+            for (let i = 1; i <= months; i++) {
+              const amount =
+                i === months
+                  ? net - total
+                  : Math.round(normal * (frequency && i % frequency === 0 ? 2 : 1) * 100) / 100;
+              total += amount;
+              const original = new Date('2026-11-29T00:00:00Z');
+              const due = new Date(
+                Date.UTC(original.getUTCFullYear(), original.getUTCMonth() + i, 1),
+              );
+              due.setUTCDate(
+                Math.min(
+                  29,
+                  new Date(Date.UTC(due.getUTCFullYear(), due.getUTCMonth() + 1, 0)).getUTCDate(),
+                ),
+              );
+              generated.push({
+                seq: i,
+                kind: frequency && i % frequency === 0 ? plan.larger_installments : 'monthly',
+                due_date: due.toISOString().slice(0, 10),
+                amount: amount.toFixed(2),
+              });
+            }
+        }
         if (Math.abs(total - net) > 0.01)
           return route.fulfill({
             status: 400,
@@ -711,12 +847,17 @@ export async function fixtures(
                       ? Math.floor(plan.period_months / 6)
                       : 0))
               ).toFixed(2),
+        additional_discount_amount: String(previewBody.additional_discount_amount || 0),
+        corner_premium_amount: '0.00',
+        corner_premium_pct: '0',
+        corner_classification: null,
         rate_per_sqft: '15000.00',
         discount_pct: String(discount),
         discount_amount: (base - net).toFixed(2),
         policy_source: tenantPreview ? 'tenant_floor_policy' : 'manual',
         policy_id: tenantPreview ? 1 : null,
         preview_token: 'browser-sale-preview',
+        application_checklist: { complete: true, missing: [] },
         schedule: generated,
       };
     } else if (/^\/sales\/\d+$/.test(path) && method === 'GET')
@@ -786,6 +927,9 @@ export async function fixtures(
           received: '1450000.00',
           overdue_amount: '337500.00',
           fee_due: '19125.00',
+          due_this_month: '337500.00',
+          earlier_unpaid: '337500.00',
+          month_unpaid: '0.00',
         },
       };
     else if (path === '/shops')
@@ -797,6 +941,10 @@ export async function fixtures(
           floor: 'Basement',
           list_price: '4500000.00',
           area_sqft: '300.00',
+          additional_discount_amount: '0',
+          corner_premium_amount: '0.00',
+          corner_premium_pct: '0',
+          corner_classification: null,
           rate_per_sqft: '15000.00',
           status: 'available',
         },
@@ -833,6 +981,15 @@ export async function fixtures(
         advance: '0.00',
       };
     else if (path === '/receipts' && method === 'GET') data = paged(receipts);
+    else if (/^\/sales\/\d+\/documents\/readiness$/.test(path))
+      data = {
+        complete: true,
+        missing: [],
+        snapshot_token: 'browser-packet-snapshot',
+        expected_version: 1,
+      };
+    else if (path === '/document-pricing-settings')
+      data = { road_facing_direction: 'premium', road_facing_pct: '0' };
     else if (path === '/sales' && method === 'POST') data = { sale_id: 1 };
     else if (path === '/operations') data = { jobs: [], emailEnabled: false, jobsEnabled: false };
     else if (/^\/sales\/\d+\/reminder-preview$/.test(path))

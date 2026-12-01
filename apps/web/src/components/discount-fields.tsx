@@ -1,0 +1,68 @@
+import { Decimal } from 'decimal.js';
+import { Input } from './ui/input';
+import { Field } from './shared';
+
+export function DiscountFields({
+  percentage,
+  additional,
+  onPercentage,
+  onAdditional,
+  fixed = false,
+  applied,
+}: {
+  percentage: string;
+  additional: string;
+  onPercentage: (v: string) => void;
+  onAdditional: (v: string) => void;
+  fixed?: boolean;
+  applied?: string;
+}) {
+  return (
+    <div className="form-grid">
+      <Field
+        label="Discount (%)"
+        hint={
+          fixed
+            ? 'Fixed, preapproved Tanant floor percentage. An additional amount is permitted.'
+            : `Rounded to the nearest 0.5%.${applied !== undefined ? ' Applied: ' + applied + '%.' : ''}`
+        }
+      >
+        <Input
+          aria-label="Discount (%)"
+          required
+          type="number"
+          min="0"
+          max="100"
+          step="any"
+          readOnly={fixed}
+          value={percentage}
+          onChange={(e) => onPercentage(e.target.value)}
+          onBlur={() => {
+            if (!fixed && percentage.trim() && Number.isFinite(Number(percentage)))
+              onPercentage(
+                new Decimal(percentage)
+                  .mul(2)
+                  .toDecimalPlaces(0, Decimal.ROUND_HALF_UP)
+                  .div(2)
+                  .toString(),
+              );
+          }}
+        />
+      </Field>
+      <Field
+        label="Additional discount (PKR)"
+        hint="Added to the percentage discount. The amount stays exact."
+      >
+        <Input
+          aria-label="Additional discount (PKR)"
+          type="number"
+          min="0"
+          step="0.01"
+          value={additional}
+          onChange={(e) => onAdditional(e.target.value)}
+          required
+        />
+      </Field>
+    </div>
+  );
+}

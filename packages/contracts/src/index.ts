@@ -58,7 +58,67 @@ export const saleFilterSchema = z.object({
 });
 export type SaleFilters = z.infer<typeof saleFilterSchema>;
 export type Page<T> = { items: T[]; total: number; page: number; pageSize: number };
+export const applicationOptionalFields = [
+  'postal_address',
+  'email',
+  'office_phone',
+  'residential_phone',
+  'overseas_country',
+  'overseas_city',
+  'overseas_postal_code',
+  'overseas_address',
+  'nominee_name',
+  'nominee_cnic',
+  'nominee_relationship',
+  'occupation',
+  'company_name',
+  'designation',
+] as const;
+export const applicationDetailsSchema = z
+  .object({
+    father_husband_name: z.string().trim().max(160).optional(),
+    nationality: z.string().trim().max(100).optional(),
+    residential_address: z.string().trim().max(2000).optional(),
+    postal_same_as_residential: z.boolean().optional(),
+    values: z
+      .partialRecord(z.enum(applicationOptionalFields), z.string().trim().max(2000))
+      .optional(),
+    not_applicable: z.array(z.enum(applicationOptionalFields)).optional(),
+  })
+  .strict();
+export type ApplicationDetails = z.infer<typeof applicationDetailsSchema>;
+export const applicationSaleSchema = z
+  .object({
+    place: z.string().trim().min(1).max(160).default('Karachi'),
+    nominee_override: z
+      .object({
+        name: z.string().trim().min(2).max(160),
+        cnic: z.string().regex(/^\d{5}-\d{7}-\d$/),
+        relationship: z.string().trim().min(1).max(100),
+      })
+      .optional(),
+  })
+  .strict();
+export const instrumentDetailsSchema = z
+  .object({
+    bank: z.string().trim().max(160).optional(),
+    branch: z.string().trim().max(160).optional(),
+    instrument_date: date.optional(),
+    not_applicable: z.array(z.enum(['bank', 'branch', 'instrument_date'])).default([]),
+    on_account_of: z.string().trim().min(1).max(300).optional(),
+  })
+  .strict();
+export type InstrumentDetails = z.infer<typeof instrumentDetailsSchema>;
+export type ApplicationChecklist = {
+  complete: boolean;
+  missing: {
+    field: string;
+    label: string;
+    editor: 'customer' | 'inventory' | 'sale' | 'payment' | 'terms';
+  }[];
+};
 export const customerSchema = z.object({
+  application_details: applicationDetailsSchema.optional(),
   name: z.string().trim().min(2).max(160),
   cnic: z
     .string()
@@ -75,6 +135,7 @@ export const customerSchema = z.object({
 export const receiptSchema = z
   .object({
     sale_id: id,
+    instrument_details: instrumentDetailsSchema.optional(),
     amount: positiveAmount,
     mode: z.enum(['cash', 'bank', 'cheque', 'mom']),
     purpose: z.enum(['ordinary', 'extra']).default('ordinary'),
@@ -82,6 +143,8 @@ export const receiptSchema = z
     preview_token: z.string().optional(),
     cheque_no: z.string().max(100).optional(),
     received_on: date.optional(),
+    backdate_reason: z.string().trim().min(3).max(1000).optional(),
+    public_note: z.string().max(2000).optional(),
   })
   .refine((v) => !['cheque', 'mom'].includes(v.mode) || !!v.cheque_no?.trim(), {
     message: 'A cheque or MoM reference is required',
@@ -113,10 +176,20 @@ export const typeSchema = z.object({
   late_fee_pct_month: z.coerce.number().min(0).max(100).nullable().optional(),
 });
 export const shopSchema = z.object({
+  dimensions: z.string().trim().max(160).nullable().optional(),
+  is_road_facing: z.preprocess(
+    (v) => (v === 'true' ? true : v === 'false' ? false : v === '' ? null : v),
+    z.boolean().nullable().optional(),
+  ),
   shop_no: z.string().trim().min(1).max(50),
   floor_id: id,
   area_sqft: positiveAmount,
   rate_per_sqft: amount,
+  is_corner: z.preprocess(
+    (v) => (v === 'true' ? true : v === 'false' ? false : v === '' ? null : v),
+    z.boolean().nullable().optional(),
+  ),
+  corner_premium_pct: z.coerce.number().min(0).max(100).optional(),
 });
 export const inviteSchema = z.object({
   name: z.string().trim().min(2).max(100),
@@ -164,6 +237,8 @@ export const bookingPaymentSchema = z
   .object({
     mode: z.enum(['cash', 'bank', 'cheque', 'mom']),
     reference: z.string().max(100).optional(),
+    instrument_details: instrumentDetailsSchema.optional(),
+    public_note: z.string().max(2000).optional(),
   })
   .strict()
   .refine(
@@ -180,28 +255,74 @@ export const simplePlanSchema = z
 const discountPercentage = z
   .union([z.number(), z.string().trim().min(1)])
   .transform(Number)
-  .pipe(z.number().min(0).lt(100).multipleOf(0.01));
+  .pipe(z.number().finite().min(0).max(100));
+const stageSchema = z
+  .object({ percentage: z.coerce.number().min(0).max(100), due_date: date.optional() })
+  .strict();
+export const recurringSharesSchema = z
+  .object({
+    monthly: z.coerce.number().positive(),
+    quarterly: z.coerce.number().nonnegative(),
+    semiannual: z.coerce.number().nonnegative(),
+  })
+  .strict();
+export const stagedPlanSchema = z
+  .object({
+    booking_amount: positiveAmount,
+    period_months: z.coerce.number().int().min(1).max(240).default(30),
+    due_day: z.coerce.number().int().min(1).max(31).default(10),
+    stages: z
+      .object({
+        allocation: stageSchema,
+        confirmation: stageSchema,
+        work_start: stageSchema.omit({ due_date: true }),
+        possession: stageSchema,
+      })
+      .strict(),
+    recurring: recurringSharesSchema,
+  })
+  .strict();
+export type StagedPlan = z.infer<typeof stagedPlanSchema>;
 export const salePricingSchema = z
   .object({
     customer_id: id,
     shop_id: id,
     discount_pct: discountPercentage.optional(),
+    additional_discount_amount: amount.default('0'),
+    booking_date: date.optional(),
+    historical_rate: positiveAmount.optional(),
   })
   .strict();
-export const flexibleSalePlanSchema = salePricingSchema.extend({ plan: simplePlanSchema }).strict();
+export const flexibleSalePlanSchema = salePricingSchema
+  .extend({
+    plan: z.union([stagedPlanSchema, simplePlanSchema]),
+    application: applicationSaleSchema.optional(),
+  })
+  .strict();
 export const flexibleSaleSchema = flexibleSalePlanSchema.extend({
   officer_id: id.optional(),
   payment: bookingPaymentSchema,
   preview_token: z.string().min(1),
+  backdate_reason: z.string().trim().min(3).max(1000).optional(),
+  public_notes: z.string().max(4000).optional(),
 });
 export const salePlanSchema = flexibleSalePlanSchema;
 export const saleSchema = flexibleSaleSchema;
 export const saleRevisionSchema = z
   .object({
     discount_pct: discountPercentage,
+    additional_discount_amount: amount.optional(),
     plan: z
-      .discriminatedUnion('mode', [
+      .union([
         z.object({ mode: z.literal('keep') }).strict(),
+        z
+          .object({
+            mode: z.literal('replace'),
+            period_months: z.coerce.number().int().min(1).max(240),
+            due_day: z.coerce.number().int().min(1).max(31),
+            recurring: recurringSharesSchema,
+          })
+          .strict(),
         simplePlanSchema
           .omit({ booking_amount: true })
           .extend({ mode: z.literal('replace') })
@@ -227,13 +348,22 @@ export type SimplePlan = z.infer<typeof simplePlanSchema>;
 export type ScheduleLine = {
   seq: number;
   kind: string;
-  due_date: string;
+  due_date: string | null;
   amount: string;
   paid_amount?: string;
   installment_id?: number;
   retired?: boolean;
 };
 export type FlexiblePreview = {
+  application_checklist?: ApplicationChecklist;
+  road_facing_amount?: string;
+  road_facing_pct?: string;
+  road_facing_direction?: string;
+  percentage_discount_amount?: string;
+  additional_discount_amount?: string;
+  corner_premium_amount?: string;
+  corner_premium_pct?: string;
+  corner_classification?: boolean | null;
   remaining_balance?: string;
   ordinary_installment?: string;
   larger_installment?: string;
@@ -260,6 +390,9 @@ export type SaleVersion = {
   schedule: ScheduleLine[];
 };
 export type RevisionPreview = {
+  additional_discount_amount?: string;
+  percentage_discount_amount?: string;
+  corner_premium_amount?: string;
   expected_version: number;
   list_price: string;
   net_price: string;
@@ -296,6 +429,7 @@ export function pageResult<T>(items: T[], total: number, p: Pagination): Page<T>
   return { items, total, page: p.page, pageSize: p.pageSize };
 }
 export interface Customer {
+  application_details?: ApplicationDetails;
   id: number;
   name: string;
   cnic: string | null;
@@ -311,6 +445,22 @@ export interface Customer {
   created_at: string;
 }
 export interface Sale {
+  application?: z.infer<typeof applicationSaleSchema>;
+  road_facing_classification?: boolean | null;
+  road_facing_direction?: string;
+  road_facing_pct?: string;
+  road_facing_amount?: string;
+  additional_discount_amount?: string;
+  percentage_discount_amount?: string;
+  corner_premium_amount?: string;
+  corner_premium_pct?: string;
+  pricing_rate?: string;
+  pricing_source?: string;
+  public_notes?: string;
+  staged_plan?: StagedPlan | null;
+  earlier_unpaid?: string;
+  month_unpaid?: string;
+  due_this_month?: string;
   revision?: number;
   sale_id: number;
   customer_id: number;
@@ -345,6 +495,9 @@ export interface Sale {
 export type RecordRow = Record<string, unknown>;
 export interface Dashboard {
   totals: {
+    earlier_unpaid?: string;
+    month_unpaid?: string;
+    due_this_month?: string;
     sales: number;
     sale_value: string;
     received: string;
@@ -373,11 +526,11 @@ export interface Schedule {
   installment_id: number;
   seq: number;
   kind: string;
-  due_date: string;
+  due_date: string | null;
   amount: string;
   paid_amount: string;
   unpaid: string;
-  status: Sale['status'];
+  status: Sale['status'] | 'awaiting_work';
   days_late: number;
   fee_due: string;
   fee_id: number | null;
@@ -408,8 +561,16 @@ export function paymentLabel(row: {
   retired?: boolean;
   paid_amount?: string;
 }) {
-  const label =
-    row.kind === 'booking'
+  const label = ['allocation', 'confirmation', 'work_start', 'possession'].includes(row.kind)
+    ? (
+        {
+          allocation: 'Allocation',
+          confirmation: 'Confirmation',
+          work_start: 'Start of work',
+          possession: 'Possession',
+        } as Record<string, string>
+      )[row.kind]
+    : row.kind === 'booking'
       ? 'Booking'
       : row.kind === 'extra'
         ? 'Extra principal payment'
@@ -424,6 +585,8 @@ export function paymentLabel(row: {
   );
 }
 export interface Receipt {
+  instrument_details?: InstrumentDetails;
+  identity_snapshot?: Record<string, unknown>;
   confirmation_status?: string;
   purpose?: string;
   id: number;
@@ -482,3 +645,33 @@ export interface Lookups {
   }[];
   officers: { id: number; name: string }[];
 }
+
+export type ConstructionImpact = {
+  affected: { sale_id: number; shop_no: string; due_date: string; previous_version: number }[];
+  effective_date: string;
+  floor_id: number | null;
+  shop_id: number | null;
+  preview_token: string;
+};
+export type TermsVersion = {
+  id: string;
+  body: string;
+  notes: string;
+  review_flags: string;
+  published: boolean;
+  actor_id: number | null;
+  created_at: string;
+};
+export type PacketReadiness = ApplicationChecklist & {
+  snapshot_token: string;
+  expected_version: number;
+};
+export type SaleCreated = { sale_id: number; receipt_id: number; document_id: number };
+export type SaleDocumentMetadata = {
+  template_version?: number;
+  id: number;
+  version: number;
+  sale_revision: number;
+  terms_id: number;
+  created_at: string;
+};

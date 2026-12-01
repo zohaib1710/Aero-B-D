@@ -1,6 +1,6 @@
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { useForm, useWatch, type FieldValues } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { ZodType } from 'zod';
@@ -32,6 +32,7 @@ export function DynamicForm({
   onValues,
   onCancel,
   submitDisabled = false,
+  children,
 }: {
   schema: FormSchema;
   fields: FormField[];
@@ -41,6 +42,7 @@ export function DynamicForm({
   onValues?: (data: FieldValues) => void;
   onCancel?: () => void;
   submitDisabled?: boolean;
+  children?: ReactNode;
 }) {
   const form = useForm({ resolver: zodResolver(schema), defaultValues: defaults });
   const values = useWatch({ control: form.control });
@@ -109,6 +111,7 @@ export function DynamicForm({
           );
         })}
       </div>
+      {children && <div className="mt-6">{children}</div>}
       {form.formState.errors.root && (
         <p className="field-error mt-4" role="alert">
           {form.formState.errors.root.message}

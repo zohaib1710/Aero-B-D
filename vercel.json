@@ -7,7 +7,7 @@
   "functions": {
     "api/index.js": {
       "maxDuration": 120,
-      "includeFiles": "{apps/api/dist/**,packages/contracts/dist/**,apps/web/public/brand/**,apps/web/public/fonts/**,node_modules/@fontsource/inter/files/inter-latin-*-normal.woff,node_modules/pdfkit/js/data/**}"
+      "includeFiles": "{apps/api/dist/**,packages/contracts/dist/**,certs/**,apps/web/public/brand/**,apps/web/public/fonts/**,node_modules/@fontsource/inter/files/inter-latin-*-normal.woff,node_modules/pdfkit/js/data/**}"
     }
   },
   "rewrites": [

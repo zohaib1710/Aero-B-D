@@ -6,6 +6,7 @@ import { z } from 'zod';
 import type { Staff } from '@aero-group/contracts';
 import { config, production } from './config.js';
 import { allowedOrigin } from './origin.js';
+import { authRateLimitKey } from './rate-limit.js';
 import { query } from './db.js';
 import { handler, HttpError } from './http.js';
 import { clearStaffConversations } from './modules/assistant/service.js';
@@ -109,6 +110,7 @@ router.get('/csrf', (_req, res) => {
 });
 router.use(csrf);
 const limit = rateLimit({
+  keyGenerator: (req) => authRateLimitKey(req),
   windowMs: 15 * 60 * 1000,
   limit: 15,
   standardHeaders: 'draft-8',

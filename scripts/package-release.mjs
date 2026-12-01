@@ -19,6 +19,7 @@ for (const workspace of ['apps/api', 'apps/web', 'packages/contracts']) {
 }
 archive.directory('apps/web/public/brand', 'apps/web/public/brand');
 archive.directory('apps/web/public/fonts', 'apps/web/public/fonts');
+archive.directory('certs', 'certs');
 archive.file('.env.example', { name: '.env.example' });
 const { version } = JSON.parse(await readFile('package.json', 'utf8'));
 let revision = 'uncommitted';

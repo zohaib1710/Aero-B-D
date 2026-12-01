@@ -1,5 +1,13 @@
 # Aero Group deployment
 
+## Simplified sale plans - 1 December 2026
+
+New sales use booking amount, discount, months, None/Quarterly/Semiannual, and payment method. Quarterly/semiannual means one double-sized installment every third/sixth month within the chosen period. There is no editable base price. Ongoing per-sale discount and remaining-plan changes live in customer profiles; arbitrary amounts received are recorded under Payments. Public APIs reject base-price overrides and custom schedule groups. See [current contracts and rules](FLEXIBLE-SALES.md).
+
+This release requires `202612010001_flexible_sales.sql` and `202612010002_simple_sale_plans.sql`. Both were applied to the configured Supabase project on 1 December 2026 after a successful disposable rehearsal. The operator confirmed that sale 19's paid schedule was correct; its receipt allocations were reconciled separately with their original rows preserved in the audit log. All three sale balances and existing receipt/schedule values were verified unchanged. Runtime grants were updated. No database backup was created, as requested.
+
+The database is ready for the matching application release. For another environment, follow the [release and reconciliation steps](FLEXIBLE-SALES.md#deployment-and-real-data-acceptance). Hostinger deployment, production SMTP, and scheduled processing remain separate launch tasks.
+
 ## Development
 
 Use Node.js 24. Run `npm ci`, `npm run dev`. The interface is at http://localhost:5173; Vite proxies `/api` to port 3000. The app intentionally has no fake-login or sample-data fallback. A missing database or Supabase configuration produces actionable errors. Company branding can render before database setup.

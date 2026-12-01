@@ -10,7 +10,13 @@ import { endpoint, requireRoles } from '../../http.js';
 import { query, financialLock } from '../../db.js';
 import * as repository from './repository.js';
 import * as service from './service.js';
+import * as flexible from './flexible.js';
 const router = Router();
+router.post(
+  '/sales/pricing',
+  requireRoles('admin', 'manager', 'officer'),
+  endpoint((req) => flexible.pricing(req.body)),
+);
 export const salesFilters = saleFilterSchema;
 router.get(
   '/sales',
@@ -20,12 +26,29 @@ router.get(
 );
 router.post(
   '/sales/preview',
-  endpoint((req) => service.preview(req.body)),
+  requireRoles('admin', 'manager', 'officer'),
+  endpoint((req) => flexible.preview(req.body)),
 );
 router.post(
   '/sales',
   requireRoles('admin', 'manager', 'officer'),
-  endpoint((req) => service.create(req.staff, req.body), 201),
+  endpoint((req) => flexible.create(req.staff, req.body, req.get('Idempotency-Key')), 201),
+);
+router.post(
+  '/sales/:id/revisions/preview',
+  requireRoles('admin', 'manager', 'officer'),
+  endpoint((req) => flexible.revisionPreview(req.staff, id.parse(req.params.id), req.body)),
+);
+router.post(
+  '/sales/:id/revisions',
+  requireRoles('admin', 'manager', 'officer'),
+  endpoint((req) =>
+    flexible.revise(req.staff, id.parse(req.params.id), req.body, req.get('Idempotency-Key')),
+  ),
+);
+router.get(
+  '/sales/:id/versions',
+  endpoint((req) => flexible.versions(req.staff, id.parse(req.params.id), req.query)),
 );
 router.get(
   '/sales/:id',

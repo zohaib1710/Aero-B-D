@@ -1,5 +1,12 @@
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { businessDate } from '@aero-group/contracts';
+export function nextPaymentMonth() {
+  const [year, month, date] = businessDate().split('-').map(Number);
+  const next = new Date(Date.UTC(year, month, 1));
+  next.setUTCDate(Math.min(date, new Date(Date.UTC(year, month + 1, 0)).getUTCDate()));
+  return next.toISOString().slice(0, 10);
+}
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }

@@ -14,6 +14,7 @@ import setup from './modules/setup/router.js';
 import admin from './modules/admin/router.js';
 import recovery from './modules/recovery/router.js';
 import assistant from './modules/assistant/router.js';
+import documents from './modules/documents/router.js';
 import { runNightly, dispatch } from './modules/recovery/jobs.js';
 export const app = express();
 app.disable('x-powered-by');
@@ -41,6 +42,18 @@ app.get(
   '/ready',
   handler(async (_req, res) => {
     await query('SELECT 1 FROM app.business_profile');
+    if (
+      !(
+        await query(
+          "SELECT 1 FROM app.schema_migrations WHERE name='202612010002_simple_sale_plans.sql'",
+        )
+      ).rowCount
+    )
+      throw new HttpError(
+        503,
+        'MIGRATION_REQUIRED',
+        'The simple-sale-plans database migration must be applied before this release is ready',
+      );
     res.json({ ok: true });
   }),
 );
@@ -91,6 +104,7 @@ app.use(
   admin,
   recovery,
   assistant,
+  documents,
 );
 app.use('/api', (_req, _res, next) =>
   next(new HttpError(404, 'NOT_FOUND', 'API endpoint not found')),

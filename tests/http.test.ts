@@ -19,7 +19,20 @@ vi.mock('../apps/api/src/db.js', () => ({
     const r = await state.db.query(sql, params);
     return { ...r, rowCount: r.affectedRows ?? r.rows.length };
   },
-  transaction: async (_actor: unknown, fn: () => Promise<unknown>) => fn(),
+  transaction: async (actor: unknown, fn: () => Promise<unknown>) => {
+    await state.db!.exec('BEGIN');
+    try {
+      await state.db!.query("SELECT set_config('app.actor_id',$1,true)", [
+        actor ? String(actor) : '',
+      ]);
+      const result = await fn();
+      await state.db!.exec('COMMIT');
+      return result;
+    } catch (e) {
+      await state.db!.exec('ROLLBACK');
+      throw e;
+    }
+  },
 }));
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
@@ -68,13 +81,14 @@ afterAll(async () => {
   if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
   await state.db?.close();
 });
-const call = (path: string, method = 'GET', body?: unknown, who = 'officer') =>
+const call = (path: string, method = 'GET', body?: unknown, who = 'officer', key?: string) =>
   fetch(base + '/api/v1' + path, {
     method,
     headers: {
       'Content-Type': 'application/json',
       Cookie: `aero_access=${who}-token; ${csrfCookie}`,
       'X-CSRF-Token': token,
+      ...(key ? { 'Idempotency-Key': key } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
   });
@@ -178,6 +192,9 @@ it('does not run jobs or dispatch without the deployment switches', async () => 
 });
 it('records an unchanged payment retry only once and rejects a changed request key', async () => {
   const key = '10000000-0000-4000-8000-000000000001';
+  const preview = await (
+    await call('/receipts/preview', 'POST', { sale_id: 2, amount: '100000.00' }, 'accounts')
+  ).json();
   const post = (amount: string) =>
     fetch(base + '/api/v1/receipts', {
       method: 'POST',
@@ -187,7 +204,13 @@ it('records an unchanged payment retry only once and rejects a changed request k
         'X-CSRF-Token': token,
         'Idempotency-Key': key,
       },
-      body: JSON.stringify({ sale_id: 2, amount, mode: 'bank' }),
+      body: JSON.stringify({
+        sale_id: 2,
+        amount,
+        mode: 'bank',
+        expected_version: preview.expected_version,
+        preview_token: preview.preview_token,
+      }),
     });
   const first = await post('100000.00');
   expect(first.status).toBe(201);
@@ -235,4 +258,237 @@ it('validates all global filters on each recovery endpoint and scopes customer a
   );
   const alerts = await (await call('/recovery/alerts' + filters)).json();
   expect(Object.values(alerts).every((group: any) => group.total === 0)).toBe(true);
+});
+
+it('rejects base-price overrides, custom groups and manual booking dates', async () => {
+  const p = {
+    customer_id: 2,
+    shop_id: 3,
+    plan: { booking_amount: '9000', period_months: 12, larger_installments: 'none' },
+  };
+  expect(
+    (await call('/sales/pricing', 'POST', { customer_id: 2, shop_id: 3, base_price: '1' })).status,
+  ).toBe(400);
+  expect((await call('/sales/preview', 'POST', { ...p, base_price: '1' })).status).toBe(400);
+  expect(
+    (await call('/sales/preview', 'POST', { ...p, plan: { ...p.plan, groups: [] } })).status,
+  ).toBe(400);
+  expect(
+    (
+      await call(
+        '/sales',
+        'POST',
+        { ...p, payment: { mode: 'cash', received_on: '2000-01-01' }, preview_token: 'x' },
+        'officer',
+        '20000000-0000-4000-8000-000000000009',
+      )
+    ).status,
+  ).toBe(400);
+  expect(
+    (
+      await call('/sales/2/revisions/preview', 'POST', {
+        discount_pct: 10,
+        base_price: '1',
+        reason: 'Override price',
+        expected_version: 1,
+      })
+    ).status,
+  ).toBe(400);
+});
+
+it('creates an officer sale with atomic booking, preapproved discount and tracked revisions', async () => {
+  const body = {
+    customer_id: 2,
+    shop_id: 3,
+    discount_pct: 10,
+    plan: {
+      booking_amount: '9000',
+      period_months: 12,
+      larger_installments: 'quarterly',
+    },
+  };
+  const previewResponse = await call('/sales/preview', 'POST', body);
+  expect(previewResponse.status).toBe(200);
+  const preview = await previewResponse.json();
+  const payload = { ...body, payment: { mode: 'cash' }, preview_token: preview.preview_token },
+    key = '20000000-0000-4000-8000-000000000001';
+  const created = await call('/sales', 'POST', payload, 'officer', key);
+  expect(created.status).toBe(201);
+  const saved = await created.json();
+  expect(await (await call('/sales', 'POST', payload, 'officer', key)).json()).toEqual(saved);
+  const detail = await (await call(`/sales/${saved.sale_id}`)).json();
+  expect(Number(detail.sale.received)).toBe(9000);
+  expect(detail.sale.discount_pct).toBe('10.00');
+  const draft = {
+    discount_pct: 15,
+    expected_version: detail.sale.revision,
+    reason: 'Customer agreed revised discount',
+    plan: { mode: 'replace', period_months: 12, larger_installments: 'semiannual' },
+    include_overdue: false,
+  };
+  const revision = await (
+    await call(`/sales/${saved.sale_id}/revisions/preview`, 'POST', draft)
+  ).json();
+  expect(revision.preview_token).toBeTruthy();
+  expect(
+    (
+      await call(
+        `/sales/${saved.sale_id}/revisions`,
+        'POST',
+        { ...draft, preview_token: revision.preview_token },
+        'officer',
+        '20000000-0000-4000-8000-000000000002',
+      )
+    ).status,
+  ).toBe(200);
+  expect((await call('/sales/1/revisions/preview', 'POST', draft)).status).toBe(403);
+  expect(
+    (await call(`/sales/${saved.sale_id}/revisions/preview`, 'POST', draft, 'accounts')).status,
+  ).toBe(403);
+  expect(
+    (
+      await call(`/sales/${saved.sale_id}/revisions/preview`, 'POST', {
+        ...draft,
+        expected_version: 2,
+        include_overdue: true,
+      })
+    ).status,
+  ).toBe(403);
+  const versions = await (await call(`/sales/${saved.sale_id}/versions`)).json();
+  expect(versions.total).toBe(2);
+});
+
+it('requires review before confirming non-cash booking and excludes pending money from principal', async () => {
+  const body = {
+    customer_id: 2,
+    shop_id: 4,
+    plan: {
+      booking_amount: '9000',
+      period_months: 12,
+      larger_installments: 'quarterly',
+    },
+  };
+  const preview = await (await call('/sales/preview', 'POST', body)).json();
+  const created = await (
+    await call(
+      '/sales',
+      'POST',
+      {
+        ...body,
+        payment: { mode: 'mom', reference: 'MOM-TEST' },
+        preview_token: preview.preview_token,
+      },
+      'officer',
+      '20000000-0000-4000-8000-000000000003',
+    )
+  ).json();
+  const pending = await (await call(`/sales/${created.sale_id}`)).json();
+  expect(Number(pending.sale.received)).toBe(0);
+  const receipt = pending.receipts.items[0];
+  expect(receipt.confirmation_status).toBe('pending');
+  expect((await call(`/receipts/${receipt.id}/confirm`, 'POST', {}, 'officer')).status).toBe(403);
+  const before = await (
+    await call(
+      `/receipts/${receipt.id}/decision-preview`,
+      'POST',
+      { action: 'confirm' },
+      'accounts',
+    )
+  ).json();
+  expect(before.preview_token).toBeTruthy();
+  const result = await call(
+    `/receipts/${receipt.id}/confirm`,
+    'POST',
+    { expected_version: before.expected_version, preview_token: before.preview_token },
+    'accounts',
+    '20000000-0000-4000-8000-000000000004',
+  );
+  expect(result.status).toBe(200);
+  expect(Number((await (await call(`/sales/${created.sale_id}`)).json()).sale.received)).toBe(9000);
+});
+
+it('exports authorized PDF documents and restricts cross-officer documents and payment registers', async () => {
+  expect((await call('/documents/schedule?sale_id=1')).status).toBe(403);
+  expect((await call('/documents/payments')).status).toBe(403);
+  const floors = await (await call('/inventory/floors')).json();
+  expect(floors[0].total).toBeGreaterThan(0);
+  const pdf = await call('/documents/sales?q=Own');
+  expect(pdf.status).toBe(200);
+  expect(pdf.headers.get('content-type')).toContain('application/pdf');
+  const bytes = Buffer.from(await pdf.arrayBuffer());
+  expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
+  const pending = (
+    await state.db!.query<{ id: number }>(
+      "SELECT id FROM receipts WHERE sale_id=2 AND confirmation_status='pending' LIMIT 1",
+    )
+  ).rows[0];
+  expect(
+    (
+      await call(
+        `/receipts/${pending.id}/reject`,
+        'POST',
+        { reason: 'Bank entry invalidated' },
+        'accounts',
+        '30000000-0000-4000-8000-000000000002',
+      )
+    ).status,
+  ).toBe(200);
+  const rejected = await call(`/documents/receipt?receipt_id=${pending.id}`);
+  expect(rejected.status).toBe(200);
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const pdfDocument = await getDocument({
+    data: new Uint8Array(await rejected.arrayBuffer()),
+    useSystemFonts: false,
+  }).promise;
+  const content = await (await pdfDocument.getPage(1)).getTextContent(),
+    text = content.items.map((i) => ('str' in i ? i.str : '')).join(' ');
+  expect(text).toContain('Payment acknowledgment');
+  expect(text).toContain('REJECTED');
+  expect(text).not.toContain('Payment receipt');
+  await pdfDocument.cleanup();
+});
+
+it('refuses a payment preview when fees change before recording', async () => {
+  const body = { sale_id: 2, amount: '1000.00', purpose: 'extra' };
+  const preview = await (await call('/receipts/preview', 'POST', body, 'accounts')).json();
+  await state.db!.exec(
+    'INSERT INTO late_fees(installment_id,accrued) SELECT id,50 FROM installments WHERE sale_id=2 AND seq=0 ON CONFLICT(installment_id) DO UPDATE SET accrued=late_fees.accrued+50',
+  );
+  const result = await call(
+    '/receipts',
+    'POST',
+    {
+      ...body,
+      mode: 'cash',
+      expected_version: preview.expected_version,
+      preview_token: preview.preview_token,
+    },
+    'accounts',
+    '30000000-0000-4000-8000-000000000001',
+  );
+  expect(result.status).toBe(409);
+  expect((await result.json()).error.code).toBe('STALE_PREVIEW');
+});
+
+it('exports every matching sale beyond the visible page and never includes another officer', async () => {
+  await state.db!
+    .exec(`INSERT INTO shops(shop_no,floor_id,area_sqft,rate_per_sqft) SELECT 'EXPORT-'||n,1,1,1000 FROM generate_series(1,105) n;
+ INSERT INTO sales(customer_id,shop_id,officer_id,list_price,net_price) SELECT 2,id,4,1000,1000 FROM shops WHERE shop_no LIKE 'EXPORT-%';
+ INSERT INTO installments(sale_id,seq,kind,due_date,amount) SELECT s.id,0,'booking','2050-01-01',1000 FROM sales s JOIN shops sh ON sh.id=s.shop_id WHERE sh.shop_no LIKE 'EXPORT-%';`);
+  const response = await call('/documents/sales?q=EXPORT&page=1&pageSize=1');
+  expect(response.status).toBe(200);
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const pdf = await getDocument({
+    data: new Uint8Array(await response.arrayBuffer()),
+    useSystemFonts: false,
+  }).promise;
+  let text = '';
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const content = await (await pdf.getPage(p)).getTextContent();
+    text += content.items.map((i) => ('str' in i ? i.str : '')).join(' ');
+  }
+  expect(text).toContain('EXPORT-105');
+  expect(text).toContain('EXPORT-1');
+  expect(text).not.toContain('Other officer customer');
+  await pdf.cleanup();
 });

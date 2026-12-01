@@ -159,7 +159,7 @@ export async function readRecords(
       if (a.operation === 'help')
         return {
           source_id: source(e, 'Application help', '/about'),
-          help: 'Aero Group is an internal property sales and payment recovery app. Dashboard rows represent sales. Floor/type filters affect totals and charts; status/search affect the sales table; alerts cover all permitted sales. Open Customers for profiles and Sales for schedules, receipts, follow-ups and reminders. Principal and fees are separate. Officers only access assigned sale finances. Only admins manage staff. Financial changes must be made through the existing permitted screens. SMS/WhatsApp are simulations. The assistant cannot change records or send messages. Business dates use Asia/Karachi.',
+          help: 'Aero Group is an internal property sales and payment recovery app. Dashboard rows represent sales. All dashboard filters affect totals, visuals, alerts and the sales table. Whole-floor inventory occupancy is separate. Open Customers for profiles and Sales for schedules, receipts, follow-ups and reminders. Principal and fees are separate. Officers only access assigned sale finances. Only admins manage staff. Financial changes must be made through the existing permitted screens. SMS/WhatsApp are simulations. The assistant cannot change records or send messages. Business dates use Asia/Karachi.',
         };
       if (a.operation === 'dashboard') {
         const d = (await query('SELECT app.api_dashboard($1,$2,$3) d', [floor, type, officer]))
@@ -250,7 +250,8 @@ export async function readRecords(
         throw new HttpError(400, 'HISTORY_REQUIRED', 'Choose receipts, followups or reminders.');
       // Free-text notes/messages/reasons and cheque/contact fields are intentionally excluded.
       const columns = {
-        receipts: 'id,received_on,amount::text,mode,cheque_status,is_reversed,unallocated::text',
+        receipts:
+          'id,received_on,amount::text,mode,confirmation_status,purpose,cheque_status,is_reversed,unallocated::text',
         followups: 'id,channel,promise_date,promise_amount::text,promise_status,created_at',
         reminders: 'id,channel,reminder_date,status',
       }[a.kind];

@@ -1,3 +1,6 @@
+import { SaleVersions } from '@/components/sale-revision';
+import { PaymentActions } from '@/components/payment-review';
+import { PdfActions } from '@/components/pdf-actions';
 import { useState } from 'react';
 import { Link, useParams, useSearchParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -66,7 +69,7 @@ export default function SalePage() {
   const history = useQuery({
     queryKey: ['sale-history', id, tab, page],
     queryFn: () => api<Page<Record<string, unknown>>>(`/sales/${id}/${tab}?page=${page}`),
-    enabled: tab !== 'schedule',
+    enabled: tab !== 'schedule' && tab !== 'versions',
   });
   const action = useAction(
     async (body: unknown) => {
@@ -112,6 +115,13 @@ export default function SalePage() {
         description={`${s.customer} · ${s.customer_type} · ${s.officer}`}
         actions={
           <>
+            {user && ['admin', 'manager', 'officer'].includes(user.role) && (
+              <Button variant="outline" asChild>
+                <Link to={`/customers/${s.customer_id}?tab=sales&edit_sale=${s.sale_id}`}>
+                  Change discount / payment plan
+                </Link>
+              </Button>
+            )}
             <Button asChild variant="outline">
               <Link to={`/customers/${s.customer_id}`}>Customer profile</Link>
             </Button>
@@ -134,6 +144,9 @@ export default function SalePage() {
       </div>
       <div className="summary-strip">
         {[
+          ['Original property price', s.list_price],
+          ['Discount', `${s.discount_pct}%`],
+          ['Discount amount', s.discount_amount],
           ['Net sale price', s.net_price],
           ['Principal recovered', s.received],
           ['Principal balance', s.balance],
@@ -141,7 +154,11 @@ export default function SalePage() {
         ].map(([label, value]) => (
           <div key={label} className="summary-item">
             <span>{label}</span>
-            <Money value={value} />
+            {label === 'Discount' ? (
+              <span className="money">{value}</span>
+            ) : (
+              <Money value={value} />
+            )}
           </div>
         ))}
       </div>
@@ -222,6 +239,7 @@ export default function SalePage() {
       <Tabs value={tab} onValueChange={(v) => setSearch({ tab: v })}>
         <TabsList className="h-auto flex-wrap">
           <TabsTrigger value="schedule">Payment schedule</TabsTrigger>
+          <TabsTrigger value="versions">Price / schedule history</TabsTrigger>
           <TabsTrigger value="receipts">Receipts</TabsTrigger>
           <TabsTrigger value="followups">Follow-ups</TabsTrigger>
           <TabsTrigger value="reminders">Reminders</TabsTrigger>
@@ -236,9 +254,9 @@ export default function SalePage() {
                 cell: ({ row }) =>
                   row.original.seq === 0
                     ? 'Booking'
-                    : row.original.kind === 'possession'
-                      ? 'Possession'
-                      : `Installment ${row.original.seq}`,
+                    : row.original.kind === 'installment'
+                      ? `Installment ${row.original.seq}`
+                      : row.original.kind[0].toUpperCase() + row.original.kind.slice(1),
               },
               {
                 accessorKey: 'due_date',
@@ -249,16 +267,19 @@ export default function SalePage() {
                 accessorKey: 'amount',
                 header: 'Amount',
                 cell: ({ row }) => <Money value={row.original.amount} />,
+                meta: { align: 'right' },
               },
               {
                 accessorKey: 'paid_amount',
                 header: 'Principal paid',
                 cell: ({ row }) => <Money value={row.original.paid_amount} />,
+                meta: { align: 'right' },
               },
               {
                 accessorKey: 'unpaid',
                 header: 'Unpaid',
                 cell: ({ row }) => <Money value={row.original.unpaid} />,
+                meta: { align: 'right' },
               },
               {
                 accessorKey: 'status',
@@ -271,6 +292,7 @@ export default function SalePage() {
                 accessorKey: 'fee_due',
                 header: 'Late fee',
                 cell: ({ row }) => <Money value={row.original.fee_due} />,
+                meta: { align: 'right' },
               },
               {
                 id: 'waive',
@@ -302,6 +324,9 @@ export default function SalePage() {
             ]}
           />
         </TabsContent>
+        <TabsContent value="versions">
+          <SaleVersions sale={Number(id)} />
+        </TabsContent>
         {['receipts', 'followups', 'reminders'].map((kind) => (
           <TabsContent value={kind} className="tabs-panel" key={kind}>
             {history.error ? (
@@ -312,65 +337,7 @@ export default function SalePage() {
                 data={history.data}
                 loading={history.isFetching}
                 onPage={(p) => setSearch({ tab, page: String(p) })}
-                actions={(r) => (
-                  <div className="row-actions">
-                    {!r.is_reversed && cashier && r.cheque_status === 'received' && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() =>
-                          setOperation({
-                            title: 'Clear cheque',
-                            description: 'The cheque amount will be allocated to this sale.',
-                            path: `/receipts/${r.id}/clear`,
-                            schema: z.object({}),
-                            fields: [],
-                          })
-                        }
-                      >
-                        Clear
-                      </Button>
-                    )}
-                    {!r.is_reversed &&
-                      cashier &&
-                      r.cheque_status !== 'na' &&
-                      r.cheque_status !== 'bounced' && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() =>
-                            setOperation({
-                              title: 'Mark cheque bounced',
-                              description: 'Any allocations from this receipt will be reversed.',
-                              path: `/receipts/${r.id}/bounce`,
-                              schema: reasonSchema,
-                              fields: [reasonField],
-                            })
-                          }
-                        >
-                          Bounce
-                        </Button>
-                      )}
-                    {!r.is_reversed && manager && r.cheque_status === 'na' && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() =>
-                          setOperation({
-                            title: 'Reverse receipt',
-                            description:
-                              'This undoes the payment allocations and preserves the receipt history.',
-                            path: `/receipts/${r.id}/reverse`,
-                            schema: reasonSchema,
-                            fields: [reasonField],
-                          })
-                        }
-                      >
-                        Reverse
-                      </Button>
-                    )}
-                  </div>
-                )}
+                actions={(r) => (kind === 'receipts' ? <PaymentActions receipt={r} /> : undefined)}
               />
             )}
           </TabsContent>

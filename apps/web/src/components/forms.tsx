@@ -29,6 +29,7 @@ export function DynamicForm({
   submit = 'Save changes',
   onValues,
   onCancel,
+  submitDisabled = false,
 }: {
   schema: FormSchema;
   fields: FormField[];
@@ -37,6 +38,7 @@ export function DynamicForm({
   submit?: string;
   onValues?: (data: FieldValues) => void;
   onCancel?: () => void;
+  submitDisabled?: boolean;
 }) {
   const form = useForm({ resolver: zodResolver(schema), defaultValues: defaults });
   const values = useWatch({ control: form.control });
@@ -121,7 +123,9 @@ export function DynamicForm({
             Cancel
           </Button>
         )}
-        <Submit pending={form.formState.isSubmitting}>{submit}</Submit>
+        <Submit pending={form.formState.isSubmitting} disabled={submitDisabled}>
+          {submit}
+        </Submit>
       </div>
     </form>
   );

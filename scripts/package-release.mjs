@@ -26,7 +26,13 @@ try {
 } catch {}
 archive.append(
   JSON.stringify(
-    { app: 'Aero Group', version, revision, builtAt: new Date().toISOString() },
+    {
+      app: 'Aero Group',
+      version,
+      revision,
+      builtAt: new Date().toISOString(),
+      requiredMigration: '202612010002_simple_sale_plans.sql',
+    },
     null,
     2,
   ),

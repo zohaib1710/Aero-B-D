@@ -1,3 +1,4 @@
+import { FloorSalesSummary } from '@/components/floor-sales';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -99,6 +100,9 @@ function Configuration({ kind }: { kind: 'floors' | 'customer-types' | 'shops' }
             },
             { name: 'area_sqft', label: 'Area (square feet)', type: 'number' },
             { name: 'rate_per_sqft', label: 'Rate per square foot (PKR)', type: 'number' },
+            ...(edit
+              ? [{ name: 'reason', label: 'Reason for rate change', type: 'textarea' as const }]
+              : []),
           ];
   const schema =
     kind === 'floors'
@@ -106,7 +110,9 @@ function Configuration({ kind }: { kind: 'floors' | 'customer-types' | 'shops' }
       : kind === 'customer-types'
         ? typeSchema
         : edit
-          ? shopSchema.omit({ shop_no: true })
+          ? shopSchema
+              .omit({ shop_no: true })
+              .extend({ reason: z.string().trim().min(3).max(1000) })
           : shopSchema;
   const columns =
     kind === 'floors'
@@ -166,7 +172,7 @@ function Configuration({ kind }: { kind: 'floors' | 'customer-types' | 'shops' }
                   <Button
                     variant="ghost"
                     size="sm"
-                    disabled={kind === 'shops' && row.original.status !== 'available'}
+                    disabled={false}
                     onClick={() => setEdit(row.original)}
                   >
                     <Pencil size={14} />
@@ -195,13 +201,22 @@ function Configuration({ kind }: { kind: 'floors' | 'customer-types' | 'shops' }
           onOpenChange={(v) => !v && setEdit(undefined)}
           title={`${edit ? 'Edit' : 'Add'} ${kind === 'customer-types' ? 'customer type' : kind === 'floors' ? 'floor' : 'shop'}`}
         >
+          {kind === 'shops' && edit && <RateHistory shop={Number(edit.id)} />}
           <DynamicForm
             key={String(edit?.id || 'new')}
             schema={schema}
-            fields={fields}
+            fields={
+              kind === 'shops' && edit?.status !== 'available' && edit
+                ? fields.filter((f) => ['rate_per_sqft', 'reason'].includes(f.name))
+                : fields
+            }
             defaults={edit || { sort_order: 0, floor_id: lookup.data?.floors[0]?.id }}
             onSubmit={async (data) => {
-              await action.mutateAsync(data);
+              await action.mutateAsync(
+                kind === 'shops' && edit && edit.status !== 'available'
+                  ? { rate_per_sqft: data.rate_per_sqft, reason: data.reason }
+                  : data,
+              );
               setEdit(undefined);
             }}
             onCancel={() => setEdit(undefined)}
@@ -669,6 +684,37 @@ export default function Administration() {
           </>
         )}
       </Tabs>
+      <div className="floor-stock-section">
+        <FloorSalesSummary />
+      </div>
     </>
+  );
+}
+
+function RateHistory({ shop }: { shop: number }) {
+  const [page, setPage] = useState(1);
+  const q = useQuery({
+    queryKey: ['shop-rate-history', shop, page],
+    queryFn: () => api<Page<Row>>(`/shops/${shop}/rate-history?page=${page}`),
+  });
+  return (
+    <details>
+      <summary>Inventory rate history</summary>
+      {q.error ? (
+        <ErrorState error={q.error} />
+      ) : (
+        <DataTable
+          data={q.data}
+          loading={q.isFetching}
+          onPage={setPage}
+          columns={[
+            { accessorKey: 'created_at', header: 'Changed' },
+            { accessorKey: 'old_rate', header: 'Previous rate' },
+            { accessorKey: 'new_rate', header: 'New rate' },
+            { accessorKey: 'reason', header: 'Reason' },
+          ]}
+        />
+      )}
+    </details>
   );
 }

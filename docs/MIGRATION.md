@@ -1,5 +1,15 @@
 # Migration and restoration runbook
 
+## Current sale-plan release
+
+The configured Supabase project was updated on 1 December 2026. All six migrations are applied, including `202612010001_flexible_sales.sql` and `202612010002_simple_sale_plans.sql`; `npm run db:migrate` now reports no pending migrations. Runtime permissions were updated and the application readiness check returns HTTP 200.
+
+The operator confirmed sale 19's paid schedule as authoritative. Receipt allocations were corrected in the same controlled transaction as the migrations, retaining every existing allocation ID and recording original/corrected rows in `app.audit_log` (`RECONCILE`, `receipt_allocations`, `sale:19`). Receipt totals, installment amounts/paid amounts, fees, and all three sale balances were verified unchanged. No backup was created, as requested. Do not rerun the one-off correction.
+
+The operator confirmed that Enable Data API was switched off in the Supabase dashboard. A subsequent REST probe no longer returned its OpenAPI schema (HTTP 503, `PGRST002`); this response alone is not proof of the dashboard toggle. Supabase Auth still returned HTTP 200. The application uses direct PostgreSQL connections and its readiness check remains the database verification.
+
+The private `artifacts/supabase-setup-result.json` and `artifacts/supabase-setup-verification.json` record the outcome. The earlier preflight report documents the now-resolved mismatch. The pre-conversion rehearsal tool intentionally refuses an already-migrated project; use the migration dry run and readiness checks for the current project. See [the rollout instructions](FLEXIBLE-SALES.md#deployment-and-real-data-acceptance) for future environments.
+
 ## Import
 
 The current source is local PostgreSQL `recovery_restore`, schema `public`, restored from the original `recovery` backup. The destination must be a fresh migrated `app` schema in Supabase, with no operational rows or development seeds. Jobs and email stay disabled throughout. Never run the old JavaScript tests against the source.

@@ -19,6 +19,7 @@ import {
   Status,
 } from '@/components/shared';
 import { SalesTable } from '@/components/sales-table';
+import { ProfileSaleRevision } from '@/components/sale-revision';
 import { HistoryTable } from '@/components/history';
 import { api, params } from '@/lib/api';
 import { day } from '@/lib/utils';
@@ -139,6 +140,7 @@ export default function CustomersPage() {
           loading={query.isFetching}
           onPage={(p) => list.change('page', String(p))}
           sort={list.search.get('sort') || 'name'}
+          sortDirection={list.search.get('direction') === 'desc' ? 'desc' : 'asc'}
           onSort={list.sortBy}
           columns={[
             {
@@ -207,6 +209,8 @@ export function CustomerProfile() {
   const [search, setSearch] = useSearchParams();
   const tab = search.get('tab') || 'sales',
     page = Number(search.get('page') || 1);
+  const editingSale = Number(search.get('edit_sale'));
+  const canRevise = !!user && ['admin', 'manager', 'officer'].includes(user.role);
   const detail = useQuery({
     queryKey: ['customer', id],
     queryFn: () =>
@@ -323,6 +327,13 @@ export function CustomerProfile() {
                 <ErrorState error={sales.error} />
               ) : (
                 <SalesTable
+                  customerProfile
+                  onRevise={
+                    canRevise
+                      ? (sale) =>
+                          setSearch({ tab: 'sales', page: String(page), edit_sale: String(sale) })
+                      : undefined
+                  }
                   data={sales.data}
                   loading={sales.isFetching}
                   onPage={(p) => setSearch({ tab, page: String(p) })}
@@ -347,6 +358,19 @@ export function CustomerProfile() {
         </section>
       </div>
       {edit && <CustomerEditor customer={c} onClose={() => setEdit(false)} />}
+      {canRevise && Number.isSafeInteger(editingSale) && editingSale > 0 && (
+        <ProfileSaleRevision
+          sale={editingSale}
+          customer={Number(id)}
+          onClose={() =>
+            setSearch((previous) => {
+              const next = new URLSearchParams(previous);
+              next.delete('edit_sale');
+              return next;
+            })
+          }
+        />
+      )}
     </>
   );
 }

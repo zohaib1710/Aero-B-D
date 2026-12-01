@@ -1,3 +1,4 @@
+import { FloorSalesSummary } from '@/components/floor-sales';
 import './dashboard.css';
 import { PrincipalPosition, RecoveryVisuals } from '@/components/recovery-visuals';
 import { useEffect, useState } from 'react';
@@ -611,6 +612,7 @@ export default function DashboardPage({ salesOnly = false }: { salesOnly?: boole
                     })
                   }
                   sort={search.get('sort') || ''}
+                  sortDirection={search.get('direction') === 'asc' ? 'asc' : 'desc'}
                   onSort={(column) =>
                     setSearch((previous) => {
                       const next = new URLSearchParams(previous);
@@ -633,6 +635,11 @@ export default function DashboardPage({ salesOnly = false }: { salesOnly?: boole
         </>
       )}
       <SalePreview id={preview} onClose={() => setPreview(null)} />
+      {!salesOnly && (
+        <div className="floor-stock-section">
+          <FloorSalesSummary />
+        </div>
+      )}
     </>
   );
 }

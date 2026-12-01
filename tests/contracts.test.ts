@@ -5,11 +5,21 @@ import {
   date,
   canEditCustomer,
   customerSchema,
+  salePricingSchema,
   type Staff,
 } from '@aero-group/contracts';
 import { escapeHtml, emailTemplate } from '../apps/api/src/modules/recovery/mail';
 it('uses Pakistan business dates across UTC midnight', () => {
   expect(businessDate(new Date('2026-11-28T22:00:00Z'))).toBe('2026-11-29');
+});
+it('does not interpret missing discount input as a zero discount', () => {
+  for (const discount_pct of [null, true, '', ' '])
+    expect(salePricingSchema.safeParse({ customer_id: 1, shop_id: 1, discount_pct }).success).toBe(
+      false,
+    );
+  expect(
+    salePricingSchema.parse({ customer_id: 1, shop_id: 1, discount_pct: 0 }).discount_pct,
+  ).toBe(0);
 });
 it('validates money and real dates without changing decimal values', () => {
   expect(amount.parse('999999999999.99')).toBe('999999999999.99');

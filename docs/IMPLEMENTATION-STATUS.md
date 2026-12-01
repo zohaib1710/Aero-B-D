@@ -1,5 +1,17 @@
 # Implementation and launch status
 
+## Simplified sale plans - 1 December 2026
+
+Implemented a compact new-sale form with booking amount, discount, months, None/Quarterly/Semiannual, and payment method. There is one installment each month, with double amounts in quarterly/semiannual months. The original property price is saved from inventory and cannot be overridden. Ongoing discount and remaining-plan changes are accessed per sale from customer profiles. Payment confirmation, extra payments, history, PDFs, and floor stock metrics remain available. The current contracts and rollout procedure are in [Flexible sales](FLEXIBLE-SALES.md).
+
+Corrected table heading/amount alignment, sorting indicators, section spacing, responsive actions, and dialog layouts. Customer profiles hide redundant customer/officer columns by default, retain column visibility controls, and place the change action beside the shop. Blank discounts cannot silently become zero.
+
+Validation: all 94 backend/regression tests pass, including weighted schedules, immutable original prices, historical migration reconciliation, authorization, confirmations, PDFs, and existing financial cases. The full 76-scenario browser suite passed; after final layout changes, all 36 affected dashboard/profile/form checks passed again. Both themes were reviewed at 390, 768, 1280, and 1536 pixels, with accessibility checks and updated visual baselines. Formatting, TypeScript checks, and the production build pass.
+
+**Supabase updated on 1 December 2026:** all six migrations are applied and runtime grants are current. After the operator confirmed sale 19's paid schedule, its receipt allocations were reconciled with original rows retained in the audit log. The correction plus migrations passed a disposable rehearsal and committed atomically. All three sale balances and existing receipt/schedule values were verified unchanged; allocation mismatches are zero. `/health`, `/ready`, and public branding return HTTP 200; unauthenticated sales requests return HTTP 401. The runtime role cannot use legacy sale creation, mutate history, or expose the private schema anonymously. An existing confirmed administrator is linked and public signup is disabled. No database backup was created, as requested. Hostinger deployment and production email/scheduling remain separate tasks.
+
+**Role-testing accounts:** at the operator's request, all five original placeholder staff records are now linked to confirmed Supabase Auth accounts using their existing `example.com` emails. Existing staff IDs, roles, and sale assignments were retained. Login and read-only API checks passed for admin, manager, accounts, and both officers; staff administration is admin-only and the receipts list denies officers. Imran sees three assigned sales; Farah sees none. Unique test passwords are stored only in the Git-ignored local `artifacts/staff-test-logins.txt`; no invitation emails were sent. These remain test identities until real staff emails are configured consistently in Auth and application staff records.
+
 The repository now runs the Aero Group React/TypeScript interface and Express/TypeScript API. The original financial SQL remains the compatibility baseline; archived version 1 files are not served by the new application.
 
 ## Verified locally
@@ -39,7 +51,7 @@ Verification passed: 41 automated tests, browser coverage across 60 scenarios (i
 
 ## Required external acceptance before launch
 
-1. Confirm browser sign-in for the linked administrator, verify Data API restrictions, provision remaining real staff, and test refresh, logout, deactivation, and role boundaries against the real service. Invitations and password recovery still require email setup and acceptance.
+1. Confirm browser sign-in for the linked administrator, provision remaining real staff, and test refresh, logout, deactivation, and role boundaries against the real service. The operator confirmed Data API is disabled; Auth remains reachable. Invitations and password recovery still require email setup and acceptance.
 2. Authorize the SMTP sender and domain DNS, send a controlled real email, and review rendered reminder and Auth messages.
 3. Verify the Hostinger account supports the required Node.js 24 application, configure the canonical HTTPS origin, environment and CA trust, and deploy the successful release artifact.
 4. Configure private GitHub backup secrets, run the encrypted backup, and complete an isolated restoration rehearsal including Auth/staff mappings.

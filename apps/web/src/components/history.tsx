@@ -27,13 +27,14 @@ export function HistoryTable({
         accessorKey: 'amount',
         header: 'Amount',
         cell: ({ row }) => <Money value={row.original.amount} />,
+        meta: { align: 'right' },
       },
       {
         accessorKey: 'mode',
         header: 'Method',
         cell: ({ row }) => (
           <span className="capitalize">
-            {String(row.original.mode)}
+            {row.original.mode === 'mom' ? 'MoM' : String(row.original.mode)}
             <div className="record-secondary">{String(row.original.cheque_no || '')}</div>
           </span>
         ),
@@ -46,9 +47,12 @@ export function HistoryTable({
             value={
               row.original.is_reversed
                 ? 'reversed'
-                : row.original.cheque_status === 'na'
-                  ? 'received'
-                  : String(row.original.cheque_status)
+                : String(
+                    row.original.confirmation_status ||
+                      (row.original.cheque_status === 'na'
+                        ? 'received'
+                        : row.original.cheque_status),
+                  )
             }
           />
         ),
@@ -57,6 +61,7 @@ export function HistoryTable({
         accessorKey: 'unallocated',
         header: 'Advance',
         cell: ({ row }) => <Money value={row.original.unallocated} />,
+        meta: { align: 'right' },
       },
       { id: 'actions', header: '', cell: ({ row }) => actions?.(row.original) },
     ];

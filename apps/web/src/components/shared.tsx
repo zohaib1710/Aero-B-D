@@ -18,6 +18,8 @@ import {
   ChevronLeft,
   ChevronRight,
   ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
   Columns3,
 } from 'lucide-react';
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
@@ -92,6 +94,15 @@ export function ErrorState({ error, retry }: { error: unknown; retry?: () => voi
       <div>
         <h3>We couldn’t load this information</h3>
         <p>{e.message || 'Please try again.'}</p>
+        {error instanceof ApiError && error.details?.length > 0 && (
+          <ul className="mt-2 text-sm list-disc pl-4">
+            {error.details.map((d, i) => (
+              <li key={i}>
+                {d.field}: {d.message}
+              </li>
+            ))}
+          </ul>
+        )}
         {error instanceof ApiError && error.requestId && (
           <small>Reference: {error.requestId}</small>
         )}
@@ -215,17 +226,21 @@ export function DataTable<T>({
   columns,
   loading,
   sort,
+  sortDirection = 'asc',
   onSort,
   onPage,
   empty,
+  initialVisibility,
 }: {
   data?: Page<T>;
   columns: ColumnDef<T, unknown>[];
   loading?: boolean;
   sort?: string;
+  sortDirection?: 'asc' | 'desc';
   onSort?: (id: string) => void;
   onPage?: (page: number) => void;
   empty?: ReactNode;
+  initialVisibility?: Record<string, boolean>;
 }) {
   const table = useReactTable({
     data: data?.items || [],
@@ -233,6 +248,7 @@ export function DataTable<T>({
     getCoreRowModel: getCoreRowModel(),
     manualPagination: true,
     manualSorting: true,
+    initialState: { columnVisibility: initialVisibility },
   });
   return (
     <div className="data-panel">
@@ -264,7 +280,12 @@ export function DataTable<T>({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <div className="table-scroll">
+      <div
+        className="table-scroll"
+        tabIndex={0}
+        role="region"
+        aria-label="Scrollable table records"
+      >
         <table>
           <thead>
             {table.getHeaderGroups().map((g) => (
@@ -272,15 +293,34 @@ export function DataTable<T>({
                 {g.headers.map((h) => (
                   <th
                     key={h.id}
+                    className={
+                      (h.column.columnDef.meta as { align?: string } | undefined)?.align === 'right'
+                        ? 'align-money'
+                        : undefined
+                    }
+                    aria-sort={
+                      onSort && h.column.getCanSort()
+                        ? sort === h.column.id
+                          ? sortDirection === 'asc'
+                            ? 'ascending'
+                            : 'descending'
+                          : 'none'
+                        : undefined
+                    }
                     aria-label={h.column.columnDef.header === '' ? 'Actions' : undefined}
                   >
                     {onSort && h.column.getCanSort() ? (
                       <button className="sort-button" onClick={() => onSort(h.column.id)}>
                         {flexRender(h.column.columnDef.header, h.getContext())}
-                        <ArrowUpDown
-                          size={13}
-                          className={sort === h.column.id ? 'text-primary' : ''}
-                        />
+                        {sort === h.column.id ? (
+                          sortDirection === 'asc' ? (
+                            <ArrowUp size={13} aria-hidden="true" />
+                          ) : (
+                            <ArrowDown size={13} aria-hidden="true" />
+                          )
+                        ) : (
+                          <ArrowUpDown size={13} aria-hidden="true" />
+                        )}
                       </button>
                     ) : (
                       flexRender(h.column.columnDef.header, h.getContext())
@@ -294,7 +334,16 @@ export function DataTable<T>({
             {table.getRowModel().rows.map((r) => (
               <tr key={r.id}>
                 {r.getVisibleCells().map((c) => (
-                  <td key={c.id}>{flexRender(c.column.columnDef.cell, c.getContext())}</td>
+                  <td
+                    key={c.id}
+                    className={
+                      (c.column.columnDef.meta as { align?: string } | undefined)?.align === 'right'
+                        ? 'align-money'
+                        : undefined
+                    }
+                  >
+                    {flexRender(c.column.columnDef.cell, c.getContext())}
+                  </td>
                 ))}
               </tr>
             ))}
@@ -347,7 +396,7 @@ export function ActionDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+      <DialogContent className="action-dialog max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
@@ -396,13 +445,15 @@ export function Field({
 }
 export function Submit({
   pending,
+  disabled,
   children = 'Save changes',
 }: {
   pending?: boolean;
+  disabled?: boolean;
   children?: ReactNode;
 }) {
   return (
-    <Button type="submit" disabled={pending}>
+    <Button type="submit" disabled={pending || disabled}>
       {pending && <LoaderCircle size={16} className="animate-spin" />}
       {children}
     </Button>

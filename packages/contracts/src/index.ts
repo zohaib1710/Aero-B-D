@@ -72,31 +72,19 @@ export const customerSchema = z.object({
   type_id: id,
   opt_out: z.boolean().optional(),
 });
-export const salePlanSchema = z.object({
-  shop_id: id,
-  discount_pct: z.coerce.number().min(0).max(100).default(0),
-  booking_amount: positiveAmount.optional(),
-  installments: z.coerce.number().int().min(1).max(240).default(12),
-  first_due: date,
-  freq_months: z.coerce.number().int().min(1).max(120).default(1),
-  possession_amount: amount.default('0'),
-  possession_date: date.optional(),
-});
-export const saleSchema = salePlanSchema.extend({
-  customer_id: id,
-  officer_id: id.optional(),
-  booking_amount: positiveAmount,
-});
 export const receiptSchema = z
   .object({
     sale_id: id,
     amount: positiveAmount,
-    mode: z.enum(['cash', 'bank', 'cheque']),
+    mode: z.enum(['cash', 'bank', 'cheque', 'mom']),
+    purpose: z.enum(['ordinary', 'extra']).default('ordinary'),
+    expected_version: z.coerce.number().int().positive().optional(),
+    preview_token: z.string().optional(),
     cheque_no: z.string().max(100).optional(),
     received_on: date.optional(),
   })
-  .refine((v) => v.mode !== 'cheque' || !!v.cheque_no?.trim(), {
-    message: 'A cheque number is required',
+  .refine((v) => !['cheque', 'mom'].includes(v.mode) || !!v.cheque_no?.trim(), {
+    message: 'A cheque or MoM reference is required',
     path: ['cheque_no'],
   });
 export const followupSchema = z
@@ -150,6 +138,149 @@ export const businessSchema = z.object({
 export const canReceive = (role: Role) => ['admin', 'manager', 'accounts'].includes(role);
 export const canManage = (role: Role) => ['admin', 'manager'].includes(role);
 export const canSell = (role: Role) => ['admin', 'manager', 'officer'].includes(role);
+const planValue = {
+  amount: positiveAmount.optional(),
+  percentage: z.coerce.number().positive().max(100).optional(),
+};
+const hasPlanValue = (v: { amount?: string; percentage?: number }) =>
+  (v.amount !== undefined) !== (v.percentage !== undefined);
+export const paymentGroupSchema = z
+  .object({
+    kind: z.enum(['monthly', 'quarterly', 'semiannual', 'possession', 'custom']),
+    count: z.coerce.number().int().min(1).max(240),
+    first_due: date,
+    ...planValue,
+  })
+  .refine(hasPlanValue, 'Enter either a group amount or a percentage');
+export const customPaymentSchema = z
+  .object({ due_date: date, ...planValue })
+  .refine(hasPlanValue, 'Enter either an amount or a percentage');
+export const flexiblePlanSchema = z.object({
+  booking_amount: amount.default('0'),
+  groups: z.array(paymentGroupSchema).max(10).default([]),
+  custom: z.array(customPaymentSchema).max(240).default([]),
+});
+export const bookingPaymentSchema = z
+  .object({
+    mode: z.enum(['cash', 'bank', 'cheque', 'mom']),
+    reference: z.string().max(100).optional(),
+  })
+  .strict()
+  .refine(
+    (v) => !['cheque', 'mom'].includes(v.mode) || !!v.reference?.trim(),
+    'A cheque or MoM reference is required',
+  );
+export const simplePlanSchema = z
+  .object({
+    booking_amount: positiveAmount,
+    period_months: z.coerce.number().int().min(1).max(240).default(12),
+    larger_installments: z.enum(['none', 'quarterly', 'semiannual']).default('none'),
+  })
+  .strict();
+const discountPercentage = z
+  .union([z.number(), z.string().trim().min(1)])
+  .transform(Number)
+  .pipe(z.number().min(0).lt(100).multipleOf(0.01));
+export const salePricingSchema = z
+  .object({
+    customer_id: id,
+    shop_id: id,
+    discount_pct: discountPercentage.optional(),
+  })
+  .strict();
+export const flexibleSalePlanSchema = salePricingSchema.extend({ plan: simplePlanSchema }).strict();
+export const flexibleSaleSchema = flexibleSalePlanSchema.extend({
+  officer_id: id.optional(),
+  payment: bookingPaymentSchema,
+  preview_token: z.string().min(1),
+});
+export const salePlanSchema = flexibleSalePlanSchema;
+export const saleSchema = flexibleSaleSchema;
+export const saleRevisionSchema = z
+  .object({
+    discount_pct: discountPercentage,
+    plan: z
+      .discriminatedUnion('mode', [
+        z.object({ mode: z.literal('keep') }).strict(),
+        simplePlanSchema
+          .omit({ booking_amount: true })
+          .extend({ mode: z.literal('replace') })
+          .strict(),
+      ])
+      .default({ mode: 'keep' }),
+    include_overdue: z.boolean().default(false),
+    reason: z.string().trim().min(3).max(1000),
+    expected_version: id,
+    preview_token: z.string().optional(),
+  })
+  .strict();
+export const paymentDecisionSchema = z.object({
+  expected_version: id,
+  preview_token: z.string().min(1),
+});
+export const paymentReversalSchema = paymentDecisionSchema.extend({
+  reason: z.string().trim().min(3).max(1000),
+  dates: z.array(customPaymentSchema).max(240).optional(),
+});
+export type FlexiblePlan = z.infer<typeof flexiblePlanSchema>;
+export type SimplePlan = z.infer<typeof simplePlanSchema>;
+export type ScheduleLine = {
+  seq: number;
+  kind: string;
+  due_date: string;
+  amount: string;
+  paid_amount?: string;
+  installment_id?: number;
+  retired?: boolean;
+};
+export type FlexiblePreview = {
+  remaining_balance?: string;
+  ordinary_installment?: string;
+  larger_installment?: string;
+  list_price: string;
+  net_price: string;
+  discount_pct: string;
+  discount_amount: string;
+  rate_per_sqft: string;
+  policy_id: number | null;
+  policy_source: string;
+  schedule: ScheduleLine[];
+  preview_token: string;
+};
+export type SaleVersion = {
+  actor?: string | null;
+  id: number;
+  sale_id: number;
+  version: number;
+  actor_id: number | null;
+  created_at: string;
+  reason: string;
+  source: string;
+  price: Record<string, string>;
+  schedule: ScheduleLine[];
+};
+export type RevisionPreview = {
+  expected_version: number;
+  list_price: string;
+  net_price: string;
+  discount_pct: string;
+  discount_amount: string;
+  principal_received: string;
+  protected_due: string;
+  remaining: string;
+  schedule: ScheduleLine[];
+  preview_token: string;
+};
+export type FloorSales = {
+  floor_id: number;
+  floor: string;
+  total: number;
+  sold: number;
+  booked: number;
+  fully_paid: number;
+  available: number;
+  percentage_sold: string;
+};
 export function canEditCustomer(staff: Staff, creator: number | null, assigned: boolean) {
   return staff.role !== 'officer' || creator === staff.id || assigned;
 }
@@ -180,6 +311,7 @@ export interface Customer {
   created_at: string;
 }
 export interface Sale {
+  revision?: number;
   sale_id: number;
   customer_id: number;
   customer: string;
@@ -192,6 +324,10 @@ export interface Sale {
   officer_id: number;
   officer: string;
   status: 'pending' | 'overdue' | 'complete';
+  list_price: string;
+  discount_pct: string;
+  discount_amount: string;
+  discount_policy_id: number | null;
   net_price: string;
   received: string;
   balance: string;
@@ -247,6 +383,8 @@ export interface Schedule {
   fee_id: number | null;
 }
 export interface Receipt {
+  confirmation_status?: string;
+  purpose?: string;
   id: number;
   sale_id: number;
   customer?: string;
@@ -284,7 +422,7 @@ export interface Reminder {
   attempts: number;
 }
 export interface SaleDetail {
-  sale: Sale;
+  sale: Sale & { revision: number };
   schedule: Schedule[];
   receipts: Page<Receipt>;
   followups: Page<Followup>;
@@ -298,6 +436,7 @@ export interface Lookups {
     description: string | null;
     grace_days: number | null;
     late_fee_pct_month: string | null;
+    tenant_discounted?: boolean;
   }[];
   officers: { id: number; name: string }[];
 }

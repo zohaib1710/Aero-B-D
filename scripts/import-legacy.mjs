@@ -49,6 +49,11 @@ try {
       ).rows.map((r) => r.column_name);
       const columns = sourceColumns.filter((c) => targetColumns.includes(c));
       const names = columns.map((c) => '"' + c + '"').join(',');
+      const insertColumns =
+        table === 'sales' && targetColumns.includes('original_property_price')
+          ? [...columns, 'original_property_price']
+          : columns;
+      const insertNames = insertColumns.map((c) => '"' + c + '"').join(',');
       const order = table === 'settings' ? 'key' : 'id';
       let offset = 0;
       while (true) {
@@ -61,8 +66,8 @@ try {
         if (!rows.length) break;
         for (const row of rows)
           await target.query(
-            `INSERT INTO app."${table}"(${names}) VALUES(${columns.map((_, i) => '$' + (i + 1)).join(',')})`,
-            columns.map((c) => row[c]),
+            `INSERT INTO app."${table}"(${insertNames}) VALUES(${insertColumns.map((_, i) => '$' + (i + 1)).join(',')})`,
+            insertColumns.map((c) => (c === 'original_property_price' ? row.list_price : row[c])),
           );
         offset += rows.length;
       }
@@ -80,6 +85,11 @@ try {
         `SELECT setval(pg_get_serial_sequence('app.${table}','id'),GREATEST(COALESCE((SELECT max(id) FROM app."${table}"),0),1),(SELECT count(*)>0 FROM app."${table}"))`,
       );
     await target.query('SET LOCAL session_replication_role=origin');
+    await target.query('SELECT app.fn_install_tenant_discount_policy()');
+    await target.query(
+      "UPDATE app.receipts SET confirmation_status=CASE WHEN cheque_status IN ('received','bounced') THEN 'pending' ELSE 'confirmed' END",
+    );
+    await target.query('SELECT app.fn_install_flexible_baselines()');
     await target.query('COMMIT');
     console.log(
       'Import committed. Historical password hashes were intentionally excluded. Run db:reconcile, link staff identities, and keep jobs/email disabled until sign-off.',

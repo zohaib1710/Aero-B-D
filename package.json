@@ -20,6 +20,7 @@
     "db:migrate": "node scripts/migrate.mjs",
     "db:import": "node scripts/import-legacy.mjs",
     "db:reconcile": "node scripts/reconcile.mjs",
+    "db:rehearse-flexible": "node scripts/rehearse-flexible.mjs",
     "staff:bootstrap": "node scripts/bootstrap-admin.mjs",
     "release": "node scripts/package-release.mjs"
   },

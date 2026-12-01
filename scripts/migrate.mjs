@@ -6,10 +6,35 @@ const client = connect(process.env.MIGRATION_TARGET_URL);
 try {
   await client.connect();
   const files = (await readdir('supabase/migrations')).filter((f) => f.endsWith('.sql')).sort();
+  const tracked = (await client.query("SELECT to_regclass('app.schema_migrations') tracked"))
+    .rows[0].tracked;
+  if (!tracked && (await client.query("SELECT to_regclass('app.sales') sales")).rows[0].sales)
+    throw Object.assign(Error('Existing app schema has no migration history'), {
+      code: 'MIGRATION_HISTORY_MISSING',
+    });
+  const applied = tracked
+    ? (await client.query('SELECT name,checksum FROM app.schema_migrations ORDER BY name')).rows
+    : [];
+  for (const row of applied) {
+    if (!files.includes(row.name))
+      throw Object.assign(Error('Applied migration file is missing'), {
+        code: 'MIGRATION_FILE_MISSING',
+      });
+    const checksum = createHash('sha256')
+      .update(await readFile('supabase/migrations/' + row.name, 'utf8'))
+      .digest('hex');
+    if (checksum !== row.checksum)
+      throw Object.assign(Error('Applied migration checksum changed'), {
+        code: 'MIGRATION_CHECKSUM_MISMATCH',
+      });
+  }
+  const pending = files.filter((name) => !applied.some((row) => row.name === name));
   if (!apply) {
-    console.log('Dry run: migrations to apply to MIGRATION_TARGET_URL:', files.join(', '));
+    console.log('Dry run: connected to MIGRATION_TARGET_URL. No changes made.');
+    console.log('Already applied:', applied.map((row) => row.name).join(', ') || 'none');
+    console.log('Pending:', pending.join(', ') || 'none');
     console.log(
-      'Use npm run db:migrate -- --apply after confirming the target is an empty Supabase project.',
+      'Review the target and complete the release rehearsal before running npm run db:migrate -- --apply.',
     );
   } else {
     await client.query('CREATE SCHEMA IF NOT EXISTS app');

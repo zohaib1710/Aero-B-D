@@ -76,7 +76,7 @@ export async function profileHistory(
   const filter = `s.customer_id=$1 AND ($2::int IS NULL OR s.officer_id=$2)`;
   const select =
     kind === 'receipts'
-      ? 'r.id,r.sale_id,r.amount,r.received_on,r.mode,r.cheque_no,r.cheque_status,r.is_reversed,r.reversal_reason,r.unallocated'
+      ? 'r.confirmation_status,r.purpose,r.confirmed_by,r.confirmed_at,r.id,r.sale_id,r.amount,r.received_on,r.mode,r.cheque_no,r.cheque_status,r.is_reversed,r.reversal_reason,r.unallocated'
       : kind === 'followups'
         ? 'f.*,u.name officer'
         : 'r.id,r.sale_id,r.channel,r.reminder_date,r.message,r.status,r.error,r.attempts';

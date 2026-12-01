@@ -31,7 +31,7 @@ export async function recoveryInsights(
   ), allocations AS (
     SELECT r.received_on,a.amount FROM app.receipt_allocations a
     JOIN app.receipts r ON r.id=a.receipt_id JOIN eligible e ON e.sale_id=r.sale_id
-    WHERE a.installment_id IS NOT NULL AND NOT r.is_reversed AND r.cheque_status<>'bounced'
+    WHERE a.installment_id IS NOT NULL AND NOT r.is_reversed AND r.cheque_status<>'bounced' AND r.confirmation_status='confirmed'
       AND r.received_on>=(SELECT min(starts_on) FROM months) AND r.received_on<=current_date
   ) SELECT jsonb_build_object(
     'as_of',current_date::text,

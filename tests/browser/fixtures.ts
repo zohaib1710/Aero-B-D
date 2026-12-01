@@ -103,7 +103,14 @@ export const sales = [
     phone: '0300-1000003',
     opt_out: false,
   },
-];
+].map((s) => ({
+  ...s,
+  list_price: s.net_price,
+  discount_pct: '0.00',
+  discount_amount: '0.00',
+  discount_policy_id: null,
+  revision: 1,
+}));
 const schedule = [
   {
     installment_id: 1,
@@ -154,6 +161,8 @@ const receipts = [
     received_on: '2026-08-01',
     amount: '450000.00',
     mode: 'bank',
+    confirmation_status: 'confirmed',
+    purpose: 'booking',
     cheque_no: null,
     cheque_status: 'na',
     is_reversed: false,
@@ -200,8 +209,15 @@ const reminders = [
 ];
 export async function fixtures(
   page: Page,
-  options: { officer?: boolean; error?: boolean; guest?: boolean } = {},
+  options: { officer?: boolean; error?: boolean; guest?: boolean; tenant?: boolean } = {},
 ) {
+  const tenantCustomer = {
+    ...customer,
+    id: 4,
+    name: 'Tenant Customer',
+    type_id: 3,
+    customer_type: 'Tanant',
+  };
   await page.clock.install({ time: new Date('2026-11-29T07:00:00Z') });
   await page.route('**/api/v1/**', async (route) => {
     const url = new URL(route.request().url()),
@@ -246,6 +262,7 @@ export async function fixtures(
           { id: 1, code: 'B', name: 'Basement', sort_order: 0 },
           { id: 2, code: 'G', name: 'Ground', sort_order: 1 },
           { id: 3, code: '1', name: '1st Floor', sort_order: 2 },
+          { id: 4, code: '2', name: '2nd Floor', sort_order: 3 },
         ],
         types: [
           {
@@ -264,10 +281,11 @@ export async function fixtures(
           },
           {
             id: 3,
-            name: 'Investor',
-            description: 'Investors',
+            name: options.tenant ? 'Tanant' : 'Investor',
+            description: options.tenant ? 'Tenant customer' : 'Investors',
             grace_days: 7,
             late_fee_pct_month: '3',
+            tenant_discounted: options.tenant,
           },
         ],
         officers: [
@@ -476,17 +494,232 @@ export async function fixtures(
           }),
         );
       }
-    } else if (path === '/sales/preview')
+    } else if (path === '/inventory/floors')
+      data = [
+        {
+          floor_id: 1,
+          floor: 'Basement',
+          total: 40,
+          sold: 25,
+          booked: 20,
+          fully_paid: 5,
+          available: 15,
+          percentage_sold: '62.50',
+        },
+        {
+          floor_id: 2,
+          floor: 'Ground',
+          total: 30,
+          sold: 12,
+          booked: 10,
+          fully_paid: 2,
+          available: 18,
+          percentage_sold: '40.00',
+        },
+        {
+          floor_id: 3,
+          floor: '1st Floor',
+          total: 0,
+          sold: 0,
+          booked: 0,
+          fully_paid: 0,
+          available: 0,
+          percentage_sold: '0.00',
+        },
+      ];
+    else if (/\/sales\/\d+\/versions$/.test(path))
+      data = paged([
+        {
+          id: 1,
+          sale_id: 1,
+          version: 1,
+          created_at: '2026-08-01T00:00:00Z',
+          reason: 'Exact historical baseline',
+          source: 'legacy',
+          price: { list_price: '4500000.00', net_price: '4500000.00', discount_pct: '0.00' },
+          schedule,
+        },
+      ]);
+    else if (/\/sales\/\d+\/revisions\/preview$/.test(path)) {
+      const b = route.request().postDataJSON();
+      const net = Math.round(4500000 * (1 - Number(b.discount_pct) / 100));
+      const protectedDue = b.include_overdue ? 0 : 337500;
+      const remaining = net - 1450000 - protectedDue;
+      const rows: any[] = [];
+      if (b.plan.mode === 'replace') {
+        const months = b.plan.period_months;
+        const frequency =
+          b.plan.larger_installments === 'quarterly'
+            ? 3
+            : b.plan.larger_installments === 'semiannual'
+              ? 6
+              : 0;
+        const ordinary = remaining / (months + (frequency ? Math.floor(months / frequency) : 0));
+        let allocated = 0;
+        for (let i = 1; i <= months; i++) {
+          const larger = frequency && i % frequency === 0;
+          const amount =
+            i === months
+              ? remaining - allocated
+              : Math.round(ordinary * (larger ? 2 : 1) * 100) / 100;
+          allocated += amount;
+          const date = new Date(Date.UTC(2026, 10 + i, 1));
+          date.setUTCDate(
+            Math.min(
+              29,
+              new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate(),
+            ),
+          );
+          rows.push({
+            seq: i,
+            kind: larger ? b.plan.larger_installments : 'monthly',
+            due_date: date.toISOString().slice(0, 10),
+            amount: amount.toFixed(2),
+          });
+        }
+      } else if (remaining > 0) {
+        rows.push({
+          seq: 1,
+          kind: 'monthly',
+          due_date: '2026-12-01',
+          amount: remaining.toFixed(2),
+        });
+      }
       data = {
+        expected_version: 1,
+        preview_token: 'browser-revision-preview',
         list_price: '4500000.00',
-        net_price: '4500000.00',
-        min_booking: '450000.00',
-        booking_amount: '450000.00',
-        needs_approval: false,
-        max_discount_no_approval: 5,
-        schedule,
+        net_price: String(net),
+        discount_pct: String(b.discount_pct),
+        principal_received: '1450000',
+        protected_due: String(protectedDue),
+        remaining: remaining.toFixed(2),
+        schedule: rows,
       };
-    else if (/^\/sales\/\d+$/.test(path) && method === 'GET')
+    } else if (/\/receipts\/\d+\/decision-preview$/.test(path))
+      data = {
+        expected_version: 1,
+        preview_token: 'browser-confirm-preview',
+        schedule,
+        status: { received: '1450000', balance: '3050000', fee_due: '19125' },
+      };
+    else if (path === '/sales/preview' || path === '/sales/pricing') {
+      const previewBody = route.request().postDataJSON();
+      const tenantPreview = options.tenant && Number(previewBody?.customer_id) === 4;
+      if (tenantPreview && Number(previewBody?.shop_id) === 2)
+        return route.fulfill({
+          status: 400,
+          json: {
+            error: {
+              code: 'TENANT_FLOOR_INELIGIBLE',
+              message:
+                'Tenant sales are not allowed on 2nd Floor. Choose Basement, Lower Ground, Ground, Upper Ground, or 1st Floor.',
+              requestId: 'tenant-floor-test',
+            },
+          },
+        });
+      const base = 4500000,
+        discount = tenantPreview ? 30 : Number(previewBody.discount_pct ?? 10),
+        net = Math.round(base * (1 - discount / 100));
+      const plan = previewBody.plan;
+      const generated: any[] = [];
+      let total = 0;
+      if (path === '/sales/preview' && plan) {
+        const booking = Number(plan.booking_amount || 0);
+        total += booking;
+        if (booking > 0)
+          generated.push({
+            seq: 0,
+            kind: 'booking',
+            due_date: '2026-11-29',
+            amount: booking.toFixed(2),
+          });
+        const months = plan.period_months,
+          frequency =
+            plan.larger_installments === 'quarterly'
+              ? 3
+              : plan.larger_installments === 'semiannual'
+                ? 6
+                : 0;
+        const weight = months + (frequency ? Math.floor(months / frequency) : 0),
+          normal = (net - booking) / weight;
+        if (booking < net)
+          for (let i = 1; i <= months; i++) {
+            const amount =
+              i === months
+                ? net - total
+                : Math.round(normal * (frequency && i % frequency === 0 ? 2 : 1) * 100) / 100;
+            total += amount;
+            const original = new Date('2026-11-29T00:00:00Z');
+            const due = new Date(
+              Date.UTC(original.getUTCFullYear(), original.getUTCMonth() + i, 1),
+            );
+            due.setUTCDate(
+              Math.min(
+                29,
+                new Date(Date.UTC(due.getUTCFullYear(), due.getUTCMonth() + 1, 0)).getUTCDate(),
+              ),
+            );
+            generated.push({
+              seq: i,
+              kind: frequency && i % frequency === 0 ? plan.larger_installments : 'monthly',
+              due_date: due.toISOString().slice(0, 10),
+              amount: amount.toFixed(2),
+            });
+          }
+        if (Math.abs(total - net) > 0.01)
+          return route.fulfill({
+            status: 400,
+            json: {
+              error: {
+                code: 'BUSINESS_RULE',
+                message:
+                  'Schedule totals ' +
+                  total +
+                  ' but must account for exactly ' +
+                  net +
+                  ' of principal',
+              },
+            },
+          });
+      }
+      data = {
+        list_price: base.toFixed(2),
+        net_price: net.toFixed(2),
+        booking_amount: String(plan?.booking_amount || 0),
+        remaining_balance: String(net - Number(plan?.booking_amount || 0)),
+        ordinary_installment: (
+          (net - Number(plan?.booking_amount || 0)) /
+          ((plan?.period_months || 12) +
+            (plan?.larger_installments === 'quarterly'
+              ? Math.floor(plan.period_months / 3)
+              : plan?.larger_installments === 'semiannual'
+                ? Math.floor(plan.period_months / 6)
+                : 0))
+        ).toFixed(2),
+        larger_installment:
+          !plan ||
+          plan.larger_installments === 'none' ||
+          plan.period_months < (plan.larger_installments === 'quarterly' ? 3 : 6)
+            ? '0.00'
+            : (
+                ((net - Number(plan?.booking_amount || 0)) * 2) /
+                ((plan?.period_months || 12) +
+                  (plan?.larger_installments === 'quarterly'
+                    ? Math.floor(plan.period_months / 3)
+                    : plan?.larger_installments === 'semiannual'
+                      ? Math.floor(plan.period_months / 6)
+                      : 0))
+              ).toFixed(2),
+        rate_per_sqft: '15000.00',
+        discount_pct: String(discount),
+        discount_amount: (base - net).toFixed(2),
+        policy_source: tenantPreview ? 'tenant_floor_policy' : 'manual',
+        policy_id: tenantPreview ? 1 : null,
+        preview_token: 'browser-sale-preview',
+        schedule: generated,
+      };
+    } else if (/^\/sales\/\d+$/.test(path) && method === 'GET')
       data = {
         sale: sales.find((s) => s.sale_id === Number(path.split('/')[2])) || sales[0],
         schedule,
@@ -497,10 +730,11 @@ export async function fixtures(
     else if (/\/(customers|sales)\/\d+\/(receipts|followups|reminders)$/.test(path)) {
       const kind = path.split('/').pop();
       data = paged(kind === 'receipts' ? receipts : kind === 'followups' ? followups : reminders);
-    } else if (path === '/customers' && method === 'GET') data = paged([customer]);
+    } else if (path === '/customers' && method === 'GET')
+      data = paged(options.tenant ? [customer, tenantCustomer] : [customer]);
     else if (/^\/customers\/\d+$/.test(path) && method === 'GET')
       data = {
-        customer,
+        customer: options.tenant && Number(path.split('/')[2]) === 4 ? tenantCustomer : customer,
         summary: {
           sales: 1,
           balance: '3050000.00',
@@ -521,6 +755,20 @@ export async function fixtures(
           rate_per_sqft: '15000.00',
           status: 'available',
         },
+        ...(options.tenant
+          ? [
+              {
+                id: 2,
+                shop_no: '2-01',
+                floor_id: 4,
+                floor: '2nd Floor',
+                list_price: '1000000.00',
+                area_sqft: '10.00',
+                rate_per_sqft: '100000.00',
+                status: 'available',
+              },
+            ]
+          : []),
       ]);
     else if (path === '/receipts/preview')
       data = {
@@ -533,6 +781,9 @@ export async function fixtures(
           },
           { kind: 'installment', label: 'Installment 1', due: '337500.00', applied: '80875.00' },
         ],
+        expected_version: 1,
+        preview_token: 'browser-payment-preview',
+        schedule,
         applied: '100000.00',
         advance: '0.00',
       };

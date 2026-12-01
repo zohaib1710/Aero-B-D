@@ -1,6 +1,25 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { fixtures } from './fixtures';
+
+test('tenant sale form shows its fixed automatic discount and restores manual discounts for others', async ({
+  page,
+}) => {
+  await fixtures(page, { tenant: true });
+  await page.goto('/sales/new');
+  await page.getByLabel('Customer', { exact: true }).selectOption('4');
+  await page.getByLabel('Available shop', { exact: true }).selectOption('1');
+  await expect(page.getByText(/fixed and preapproved/)).toBeVisible();
+  await expect(page.getByLabel('Discount (%)')).toHaveAttribute('readonly', '');
+  await page.getByLabel('Booking amount (PKR)', { exact: true }).fill('450000');
+  await expect(page.getByText('PKR 1,350,000', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Create sale and record booking' })).toBeEnabled();
+  await page.getByLabel('Available shop', { exact: true }).selectOption('2');
+  await expect(page.getByText(/Tenant sales are not allowed on 2nd Floor/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Create sale and record booking' })).toBeDisabled();
+  await page.getByLabel('Customer', { exact: true }).selectOption('1');
+  await expect(page.getByLabel('Discount (%)')).toBeVisible();
+});
 test('staff login form and company branding', async ({ page }) => {
   await fixtures(page, { guest: true });
   await page.goto('/login');
@@ -11,6 +30,7 @@ test('staff login form and company branding', async ({ page }) => {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Recovery dashboard' })).toBeVisible();
 });
+
 test('dashboard filters, quick preview and customer profile navigation', async ({ page }) => {
   await fixtures(page);
   await page.goto('/');
@@ -227,8 +247,8 @@ test('sale creation and allocation previews use the live form contracts', async 
   await page.goto('/sales/new');
   await page.getByLabel('Customer', { exact: true }).selectOption('1');
   await page.getByLabel('Available shop', { exact: true }).selectOption('1');
-  await expect(page.getByText('Minimum booking', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Create sale', exact: true }).click();
+  await page.getByLabel('Booking amount (PKR)', { exact: true }).fill('450000');
+  await page.getByRole('button', { name: 'Create sale and record booking', exact: true }).click();
   await expect(page).toHaveURL(/\/sales\/1/);
   await page.goto('/payments/new?sale_id=1');
   await page.getByLabel('Amount received (PKR)').fill('100000');

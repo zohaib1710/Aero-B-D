@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PageExport } from './pdf-actions';
 import { NavLink, Outlet, useLocation, Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -246,6 +247,7 @@ export function Layout() {
           </div>
         </header>
         <main id="main-content" className="workspace-main">
+          <PageExport />
           <Outlet />
         </main>
       </div>

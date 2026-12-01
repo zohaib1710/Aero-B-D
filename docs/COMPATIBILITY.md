@@ -1,15 +1,24 @@
 # Financial compatibility contract
 
+## Simplified sale plans - 1 December 2026
+
+New sales use booking amount, discount, months, None/Quarterly/Semiannual, and payment method. Quarterly/semiannual means one double-sized installment every third/sixth month within the chosen period. There is no editable base price. Ongoing per-sale discount and remaining-plan changes live in customer profiles; arbitrary amounts received are recorded under Payments. Public APIs reject base-price overrides and custom schedule groups. See [current contracts and rules](FLEXIBLE-SALES.md).
+
+This release requires `202612010001_flexible_sales.sql` and `202612010002_simple_sale_plans.sql`. Both were applied to the configured Supabase project on 1 December 2026 after a successful disposable rehearsal. The operator confirmed that sale 19's paid schedule was correct; its receipt allocations were reconciled separately with their original rows preserved in the audit log. All three sale balances and existing receipt/schedule values were verified unchanged. Runtime grants were updated. No database backup was created, as requested.
+
+The [flexible-sales release](FLEXIBLE-SALES.md) explicitly supersedes the old minimum booking, manual-discount approval threshold, fixed schedule, immediate bank allocation, and pending-cheque promise behavior. Historical baselines remain unchanged. New financial revisions require recorded versions and reconciliation. Other known defects below remain outside this release.
+
 The original financial SQL in `db/01_schema.sql` and `db/02_procedures.sql` remains the reference. The initial Supabase migration copies it into the private `app` schema. Neither price calculations nor allocation/accrual formulas were rewritten in JavaScript. Tests run in disposable PGlite PostgreSQL instances and never load a production connection string.
 
 ## Preserved behavior
 
 - Shop price is rounded area × rate, less discount. Booking is an obligation, not a receipt. Discount approval and minimum booking remain unchanged.
-- Booking, recurring installments and optional possession payments total the exact net price; the last installment absorbs rounding.
+- Historical booking, recurring and possession obligations remain intact. New sales have booking plus weighted monthly installments totalling the exact net price; the last installment absorbs rounding.
 - Fees are allocated before installments, ordered by due date and sequence. Future installments can be paid; excess is unallocated advance.
 - Cheques affect balances only after clearance; reversal keeps allocation history and reverses balances.
 - Due-today obligations are pending. Grace delays fees, not overdue status. Cancelled sales leave the recovery views; cancellation does not calculate refunds.
 - Dashboard totals, visuals, alerts and the sale list now share floor/type/status/search/officer/customer filtering. This is an approved presentation/query change. Financial routines and the installment-level meaning of alerts are preserved.
+- New sales for the configured Tanant customer type apply a fixed, preapproved floor discount (Basement 30%, Lower Ground 25%, Ground 10%, Upper Ground 15%, 1st Floor 20%) to the shop's current rate. The saved sale records the percentage, original and net price, and policy row. Other customer types default to 10% with no manual-discount approval threshold, subject to positive net price and principal protections. The 1st Floor is added empty; tenant sales on unconfigured floors are blocked. This policy applies to newly created sales only and does not reprice historical records.
 
 ## Known financial defects deliberately retained
 

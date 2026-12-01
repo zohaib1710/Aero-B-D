@@ -1,5 +1,13 @@
 # HTTP API contract
 
+## Simplified sale plans - 1 December 2026
+
+New sales use booking amount, discount, months, None/Quarterly/Semiannual, and payment method. Quarterly/semiannual means one double-sized installment every third/sixth month within the chosen period. There is no editable base price. Ongoing per-sale discount and remaining-plan changes live in customer profiles; arbitrary amounts received are recorded under Payments. Public APIs reject base-price overrides and custom schedule groups. See [current contracts and rules](FLEXIBLE-SALES.md).
+
+This release requires `202612010001_flexible_sales.sql` and `202612010002_simple_sale_plans.sql`. Both were applied to the configured Supabase project on 1 December 2026 after a successful disposable rehearsal. The operator confirmed that sale 19's paid schedule was correct; its receipt allocations were reconciled separately with their original rows preserved in the audit log. All three sale balances and existing receipt/schedule values were verified unchanged. Runtime grants were updated. No database backup was created, as requested.
+
+The flexible-sales release changes pricing, plans, integrated booking, and payment confirmation. Use [Flexible sales](FLEXIBLE-SALES.md#api-workflow) for the current financial mutation contracts and PDF/inventory interfaces.
+
 The additive assistant interfaces and streamed event contracts are documented in [Aero Assistant](ASSISTANT.md#interfaces). They reuse session authentication and CSRF protection; existing business endpoints retain their contracts.
 
 All business endpoints use `/api/v1`. The typed validation schemas and response interfaces live in `@aero-group/contracts`. Money is a decimal string; counts and numeric record IDs are numbers. Dates are `YYYY-MM-DD` business dates; timestamps retain their timezone/instant.
@@ -35,6 +43,8 @@ Errors return `{error:{code,message,details?,requestId}}`. Validation details co
 | Operations        | `GET /operations`, `POST /jobs/nightly`, `POST /reminders/dispatch`                                                       | Admin/manager; deployment switches still enforced                                |
 
 `POST /receipts` requires a UUID `Idempotency-Key`. Retrying the identical payment with the same key returns its original result; changing its body or actor conflicts. The UI keeps the key when retrying an unchanged submission.
+
+`POST /sales/preview` requires `customer_id`, `shop_id`, and `plan`, with optional `discount_pct`. New non-Tanant discounts default to 10%; Tanant keeps its fixed eligible-floor discount. The response includes decimal-string prices, effective discount, exact weighted monthly schedule, and a preview token. Creating the sale requires that token, an idempotency key, and its booking payment. Revisions preserve paid history and require reviewed versions. See [the complete financial workflow](FLEXIBLE-SALES.md#api-workflow) for contracts, confirmation, extra payments, and PDF exports.
 
 The initial sale detail includes its schedule and first history pages; subsequent history pages use dedicated endpoints. Cancelled sales leave the recovery view, matching version 1. Customer financial summaries describe active/completed sales; historical receipts can also include cancelled permitted sales.
 

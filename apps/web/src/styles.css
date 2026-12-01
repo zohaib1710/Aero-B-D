@@ -507,16 +507,92 @@ td {
 tbody tr:hover {
   background: color-mix(in srgb, var(--secondary) 55%, transparent);
 }
-td:has(.money) {
+.align-money {
   text-align: right;
 }
-th:has(.sort-button) {
-  text-align: inherit;
+th.align-money .sort-button {
+  margin-left: auto;
 }
 .sort-button {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+.sort-button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 4px;
+  border-radius: 3px;
+}
+.row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.profile-sale-change {
+  white-space: normal;
+  height: auto;
+  min-height: 32px;
+  max-width: 180px;
+  padding: 6px 0;
+  justify-content: flex-start;
+  text-align: left;
+}
+.profile-sale-identity {
+  min-width: 170px;
+}
+.sale-customer-identity {
+  min-width: 120px;
+}
+.sale-next-due {
+  min-width: 105px;
+}
+.row-actions [data-slot='button'] {
+  white-space: normal;
+  min-height: 32px;
+  height: auto;
+  max-width: 220px;
+}
+.floor-stock-section {
+  margin-top: 28px;
+}
+.assignment-settings summary {
+  cursor: pointer;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.assignment-settings[open] .field {
+  margin-top: 12px;
+}
+.revision-comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding: 16px;
+  background: var(--secondary);
+  border-radius: 8px;
+}
+.revision-comparison > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.revision-comparison small {
+  color: var(--muted);
+}
+.action-dialog > * {
+  min-width: 0;
+}
+.action-dialog > [data-slot='button'] {
+  white-space: normal;
+  height: auto;
+  min-height: 40px;
+}
+.split-form > *,
+.detail-grid > * {
+  min-width: 0;
 }
 .record-link {
   font-weight: 550;
@@ -645,6 +721,22 @@ th:has(.sort-button) {
   font-weight: 400;
   color: var(--muted);
 }
+.field > input:not([type='checkbox']),
+.field > select,
+.field > textarea {
+  min-height: 40px;
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+.field > input[readonly] {
+  background: var(--secondary);
+}
 .field-error {
   font-size: 0.8125rem;
   color: #bb3246;
@@ -690,6 +782,9 @@ th:has(.sort-button) {
   display: flex;
   align-items: flex-start;
   gap: 10px;
+}
+.notice.notice-text {
+  display: block;
 }
 .detail-grid {
   display: grid;

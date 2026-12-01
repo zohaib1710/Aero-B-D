@@ -10,9 +10,33 @@ import {
   amount,
 } from '@aero-group/contracts';
 import { endpoint, requireRoles, HttpError } from '../../http.js';
-import { query } from '../../db.js';
+import { query, financialLock } from '../../db.js';
 const router = Router(),
   managers = requireRoles('admin', 'manager');
+router.get(
+  '/inventory/floors',
+  endpoint(async () => (await query('SELECT * FROM v_floor_sales')).rows),
+);
+router.get(
+  '/shops/:id/rate-history',
+  endpoint(async (req) => {
+    const p = pagination.parse(req.query),
+      record = id.parse(req.params.id);
+    return {
+      items: (
+        await query(
+          'SELECT h.*,u.name actor FROM shop_rate_history h LEFT JOIN users u ON u.id=h.actor_id WHERE shop_id=$1 ORDER BY h.id DESC LIMIT $2 OFFSET $3',
+          [record, p.pageSize, (p.page - 1) * p.pageSize],
+        )
+      ).rows,
+      total: (
+        await query('SELECT count(*)::int total FROM shop_rate_history WHERE shop_id=$1', [record])
+      ).rows[0].total,
+      page: p.page,
+      pageSize: p.pageSize,
+    };
+  }),
+);
 async function update(
   table: 'floors' | 'customer_types' | 'shops' | 'settings',
   record: number | string,
@@ -33,7 +57,12 @@ router.get(
   '/lookups',
   endpoint(async () => ({
     floors: (await query('SELECT * FROM floors ORDER BY sort_order,id')).rows,
-    types: (await query('SELECT * FROM customer_types ORDER BY id')).rows,
+    types: (
+      await query(
+        `SELECT t.*,EXISTS(SELECT 1 FROM tenant_discount_policy_types p WHERE p.type_id=t.id) tenant_discounted
+           FROM customer_types t ORDER BY t.id`,
+      )
+    ).rows,
     officers: (
       await query("SELECT id,name FROM users WHERE role='officer' AND active ORDER BY name")
     ).rows,
@@ -172,22 +201,40 @@ router.patch(
   endpoint(async (req) => {
     const record = id.parse(req.params.id);
     const d = shopSchema.omit({ shop_no: true }).partial().parse(req.body);
+    await financialLock();
     const s = (await query('SELECT status FROM shops WHERE id=$1 FOR UPDATE', [record])).rows[0];
     if (!s) throw new HttpError(404, 'NOT_FOUND', 'Shop not found');
-    if (s.status !== 'available')
+    if (s.status !== 'available' && Object.keys(d).some((k) => k !== 'rate_per_sqft'))
       throw new HttpError(400, 'SHOP_BOOKED', 'Only available shops can be edited');
+    if (d.rate_per_sqft !== undefined) {
+      const reason = z.string().trim().min(3).max(1000).parse(req.body.reason);
+      await query("SELECT set_config('app.change_reason',$1,true)", [reason]);
+    }
     return update('shops', record, d);
   }),
 );
 router.get(
   '/settings',
   managers,
-  endpoint(async () => (await query('SELECT * FROM settings ORDER BY key')).rows),
+  endpoint(
+    async () =>
+      (
+        await query(
+          "SELECT * FROM settings WHERE key NOT IN ('min_booking_pct','max_discount_pct_no_approval') ORDER BY key",
+        )
+      ).rows,
+  ),
 );
 router.put(
   '/settings/:key',
   managers,
   endpoint((req) => {
+    if (['min_booking_pct', 'max_discount_pct_no_approval'].includes(String(req.params.key)))
+      throw new HttpError(
+        400,
+        'LEGACY_SETTING',
+        'Booking minimums and discount approval limits no longer apply to flexible sales',
+      );
     const { value } = z
       .object({
         value: z

@@ -35,7 +35,7 @@ export async function transaction<T>(
 ): Promise<T> {
   const client = await pool.connect();
   try {
-    await client.query(readOnly ? 'BEGIN READ ONLY' : 'BEGIN');
+    await client.query(readOnly ? 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY' : 'BEGIN');
     await client.query(
       "SELECT set_config('app.actor_id',$1,true),set_config('TimeZone','Asia/Karachi',true)",
       [actor?.toString() || ''],

@@ -42,7 +42,7 @@ export async function saleHistory(
   const alias = kind === 'followups' ? 'f' : 'r';
   const select =
     kind === 'receipts'
-      ? 'r.id,r.sale_id,r.received_on,r.amount,r.mode,r.cheque_no,r.cheque_status,r.is_reversed,r.reversal_reason,r.unallocated'
+      ? 'r.confirmation_status,r.purpose,r.confirmed_by,r.confirmed_at,r.id,r.sale_id,r.received_on,r.amount,r.mode,r.cheque_no,r.cheque_status,r.is_reversed,r.reversal_reason,r.unallocated'
       : kind === 'followups'
         ? 'f.*,u.name officer'
         : 'r.id,r.sale_id,r.channel,r.reminder_date,r.message,r.status,r.error,r.attempts';

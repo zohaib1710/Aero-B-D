@@ -92,6 +92,8 @@ The existing public site was checked before deployment preparation: `/` returned
 
 ## Common deployment errors
 
+- **`ERR_REQUIRE_ESM` from Fontkit in `urdu.js`:** deploy the fix using a native ESM `openSync` import. Fontkit 3 cannot be loaded through `createRequire` on Vercel, even when local Node accepts it. Commit the renderer, API package and lockfile changes, then deploy the new commit rather than redeploying the older broken commit.
+- **Production requires `COOKIE_SIGNING_SECRET`:** add the existing strong secret (32+ characters) to the project's Production environment and redeploy. Do not hardcode it or generate a different value on each request.
 - **Request origin is not allowed:** use the canonical domain and set `APP_URL` to its exact HTTPS origin, then redeploy.
 - **Certificate verification error:** check `DATABASE_CA_CERT` contains the full certificate, not its local filename, and that URL SSL parameters do not replace the CA configuration.
 - **404 or HTML from `/api/v1/auth/csrf`:** use repository-root deployment and the committed `vercel.json`/`api/index.js`, rather than a frontend-only project.

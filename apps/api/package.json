@@ -29,6 +29,7 @@
   "devDependencies": {
     "@types/cookie-parser": "^1.4.9",
     "@types/express": "^5.0.5",
+    "@types/fontkit": "^2.0.9",
     "@types/nodemailer": "^7.0.3",
     "@types/pdfkit": "^0.17.7",
     "pdfjs-dist": "^6.5.438",

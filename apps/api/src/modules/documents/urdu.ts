@@ -1,13 +1,14 @@
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { openSync, type Font } from 'fontkit';
 import type PDFKit from 'pdfkit';
 const require = createRequire(import.meta.url);
 const bidi = require('bidi-js')();
-const fontkit = require('fontkit');
 const fontPath = fileURLToPath(
   new URL('../../../../web/public/fonts/NotoNastaliqUrdu.ttf', import.meta.url),
 );
-const font = fontkit.openSync(fontPath);
+// Fontkit 3 is ESM-only. Keep this as a native import for the Vercel Node runtime.
+const font = openSync(fontPath) as Font;
 export const urduCondition =
   'ڈسکاؤنٹ صرف اسی صورت میں قابل قبول ہوگا جب گاہک مقررہ شیڈول کے مطابق ادائیگی کرے گا۔ بصورت دیگر ڈسکاؤنٹ منسوخ کر دیا جائے گا۔';
 // Keep logical Unicode intact for shaping. Reversing characters breaks Nastaliq joining.

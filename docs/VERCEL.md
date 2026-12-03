@@ -16,14 +16,14 @@ In the existing Vercel project's **Settings → Git**, connect this repository. 
 
 Use the repository root, not `apps/web` or `apps/api`.
 
-| Setting          | Value                 |
-| ---------------- | --------------------- |
-| Root Directory   | Repository root (`.`) |
-| Framework Preset | Other                 |
-| Node.js          | 24.x                  |
-| Install Command  | `npm ci`              |
-| Build Command    | `npm run build`       |
-| Output Directory | `apps/web/dist`       |
+| Setting          | Value                  |
+| ---------------- | ---------------------- |
+| Root Directory   | Repository root (`.`)  |
+| Framework Preset | Other                  |
+| Node.js          | 24.x                   |
+| Install Command  | `npm ci --include=dev` |
+| Build Command    | `npm run build`        |
+| Output Directory | `apps/web/dist`        |
 
 The root `vercel.json` records these build commands and routes `/api/*`, `/health` and `/ready` to `api/index.js`. Static frontend files are served by Vercel; React routes fall back to `index.html`. The adapter exports Express without starting a listener and attaches the PostgreSQL pool to Vercel's lifecycle helper. PDF fonts and logo files are explicitly included in the function. [Configuration reference](https://vercel.com/docs/project-configuration/vercel-json), [pool lifecycle reference](https://vercel.com/docs/functions/functions-api-reference/vercel-functions-package#attachdatabasepool).
 
@@ -54,6 +54,8 @@ Open **Settings → Environment Variables**. Add these for **Production**, using
 Supabase database connections now use the bundled public CA in `certs/supabase-root-2021.crt`. Vercel functions and release archives include it. Leave `DATABASE_CA_CERT` unset to use this verified certificate; remove an old incorrect value from Vercel before redeploying. If Supabase supplies a different CA in future, use its full PEM text as an explicit override. Actual multiline text and literal `\n` separators are supported. A Windows `NODE_EXTRA_CA_CERTS=C:\...` path will not exist on Vercel. Certificate verification stays enabled, and connection-URL SSL options cannot replace the application's TLS policy.
 
 Do not add migration-administrator credentials (`MIGRATION_TARGET_URL`), backup keys or test-login files. Production needs only the runtime database role. Keep production credentials out of Preview deployments; use an isolated Supabase project and the preview's own exact origin if preview testing is required.
+
+`NODE_ENV` must be `production`: otherwise session cookies are not marked `Secure`, production startup checks are skipped and the frontend is built in development mode. The install command includes development dependencies because the build tools are among them and npm would otherwise omit them in production mode. Do not import a local `.env` file into Vercel.
 
 ## 4. Update Supabase Auth URLs
 

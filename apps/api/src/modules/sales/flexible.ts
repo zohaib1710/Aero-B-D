@@ -50,18 +50,25 @@ export async function preview(body: unknown) {
             [price.net_price, anchor, JSON.stringify(p.plan), shop.work],
           )
         ).rows
-      : (
-          await query(
-            "SELECT seq,kind,CASE WHEN kind='booking' THEN $3::date ELSE due_date END due_date,amount::text FROM fn_flexible_schedule($1,fn_simple_plan($1::numeric-$2::numeric,$2,$4,$5,$3::date))",
-            [
-              price.net_price,
-              p.plan.booking_amount,
-              anchor,
-              p.plan.period_months,
-              p.plan.larger_installments,
-            ],
-          )
-        ).rows;
+      : 'payments' in p.plan
+        ? (
+            await query(
+              'SELECT seq,kind,due_date,amount::text FROM fn_special_schedule($1,$2::date,$3::jsonb)',
+              [price.net_price, anchor, JSON.stringify(p.plan)],
+            )
+          ).rows
+        : (
+            await query(
+              "SELECT seq,kind,CASE WHEN kind='booking' THEN $3::date ELSE due_date END due_date,amount::text FROM fn_flexible_schedule($1,fn_simple_plan($1::numeric-$2::numeric,$2,$4,$5,$3::date))",
+              [
+                price.net_price,
+                p.plan.booking_amount,
+                anchor,
+                p.plan.period_months,
+                p.plan.larger_installments,
+              ],
+            )
+          ).rows;
   const readiness = await newSaleReadiness(p.customer_id, p.shop_id, p.application);
   const result = {
     ...price,

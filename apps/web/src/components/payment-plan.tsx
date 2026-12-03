@@ -1,7 +1,12 @@
 import { NativeSelect } from '@/components/ui/native-select';
 import { Input } from '@/components/ui/input';
 import { DataTable, Money } from './shared';
-import { paymentLabel, type SimplePlan, type ScheduleLine } from '@aero-group/contracts';
+import {
+  paymentLabel,
+  undatedLabel,
+  type SimplePlan,
+  type ScheduleLine,
+} from '@aero-group/contracts';
 import { day } from '@/lib/utils';
 
 type PlanFields = Pick<SimplePlan, 'period_months' | 'larger_installments'>;
@@ -72,7 +77,7 @@ export function SchedulePreview({ rows }: { rows: ScheduleLine[] }) {
           accessorKey: 'due_date',
           header: 'Due date',
           cell: ({ row }) =>
-            row.original.due_date ? day(row.original.due_date) : 'Awaiting work start',
+            row.original.due_date ? day(row.original.due_date) : undatedLabel(row.original.kind),
         },
         {
           accessorKey: 'amount',

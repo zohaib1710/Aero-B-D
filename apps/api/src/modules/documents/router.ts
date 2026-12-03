@@ -10,6 +10,7 @@ import {
   type Page,
   type Staff,
   paymentLabel,
+  undatedLabel,
 } from '@aero-group/contracts';
 import { handler, HttpError } from '../../http.js';
 import { query, transaction } from '../../db.js';
@@ -149,7 +150,7 @@ export async function reportData(
     report.rows = (snapshot.schedule || []).map((r: any) => ({
       ...r,
       payment: paymentLabel(r),
-      due_date: r.due_date ? pdfDate(r.due_date) : 'Awaiting work start',
+      due_date: r.due_date ? pdfDate(r.due_date) : undatedLabel(String(r.kind)),
       unpaid: r.unpaid ?? new Decimal(r.amount).minus(r.paid_amount || 0).toFixed(2),
     }));
     report.notes = [
@@ -281,7 +282,7 @@ export async function reportData(
         .map((r: Record<string, unknown>) => ({
           ...r,
           payment: paymentLabel(r as unknown as { kind: string; seq: number; retired?: boolean }),
-          due_date: r.due_date ? pdfDate(r.due_date) : 'Awaiting work start',
+          due_date: r.due_date ? pdfDate(r.due_date) : undatedLabel(String(r.kind)),
         }));
       report.summary = [
         `Net price: ${pdfMoney(v.price.net_price)} - Discount: ${v.price.discount_pct}%`,
@@ -322,7 +323,7 @@ export async function reportData(
       ...r,
       shop: `${r.shop_no} / #${r.sale_id} / v${r.revision}`,
       payment: paymentLabel(r),
-      due_date: r.due_date ? pdfDate(r.due_date) : 'Awaiting work start',
+      due_date: r.due_date ? pdfDate(r.due_date) : undatedLabel(String(r.kind)),
     }));
     report.summary = [
       `Principal scheduled: ${pdfMoney(data.totals.scheduled)} - Principal paid: ${pdfMoney(data.totals.paid)}`,

@@ -46,14 +46,14 @@ app.get(
     if (
       !(
         await query(
-          "SELECT 1 FROM app.schema_migrations WHERE name='202612010005_application_packets.sql'",
+          "SELECT 1 FROM app.schema_migrations WHERE name='202612040001_special_sales.sql'",
         )
       ).rowCount
     )
       throw new HttpError(
         503,
         'MIGRATION_REQUIRED',
-        'The staged-sales database migration must be applied before this release is ready',
+        'The special-sales database migration must be applied before this release is ready',
       );
     res.json({ ok: true });
   }),

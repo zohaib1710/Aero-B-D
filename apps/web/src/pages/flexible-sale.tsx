@@ -10,6 +10,7 @@ import {
   type Lookups,
   type FlexiblePreview,
   type StagedPlan,
+  type SpecialPayment,
 } from '@aero-group/contracts';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Input } from '@/components/ui/input';
@@ -25,7 +26,9 @@ import {
   Field,
 } from '@/components/shared';
 import { DiscountFields } from '@/components/discount-fields';
-import { StagePlanEditor, defaultStages, portion } from '@/components/staged-plan';
+import { Decimal } from 'decimal.js';
+import { StagePlanEditor, BookingFields, defaultStages, portion } from '@/components/staged-plan';
+import { ManualSchedule, paymentsComplete } from '@/components/manual-schedule';
 import { SchedulePreview } from '@/components/payment-plan';
 import { api, params } from '@/lib/api';
 import { useSession } from '@/lib/session';
@@ -53,6 +56,8 @@ export default function FlexibleSale() {
       mode: 'percentage',
       value: '10',
     });
+  const [special, setSpecial] = useState(false),
+    [payments, setPayments] = useState<SpecialPayment[]>([]);
   const [method, setMethod] = useState('cash'),
     [reference, setReference] = useState(''),
     [paymentNote, setPaymentNote] = useState('');
@@ -115,15 +120,16 @@ export default function FlexibleSale() {
     enabled: !!customer && !!shop && !!selected.data && discountReady && !!bookingDate,
     retry: false,
   });
-  const actualPlan = {
-    ...plan,
-    booking_amount:
-      bookingEntry.mode === 'percentage'
-        ? quote.data
-          ? portion(quote.data.net_price, bookingEntry.value)
-          : ''
-        : bookingEntry.value,
-  };
+  const bookingAmount =
+    bookingEntry.mode === 'percentage'
+      ? quote.data
+        ? portion(quote.data.net_price, bookingEntry.value)
+        : ''
+      : bookingEntry.value;
+  const actualPlan = special
+    ? { booking_amount: bookingAmount, payments }
+    : { ...plan, booking_amount: bookingAmount };
+  const planReady = !special || paymentsComplete(payments);
   const body = {
       ...priceBody,
       plan: actualPlan,
@@ -143,7 +149,8 @@ export default function FlexibleSale() {
       !!shop &&
       !!selected.data &&
       discountReady &&
-      Number(actualPlan.booking_amount) > 0,
+      Number(bookingAmount) > 0 &&
+      planReady,
     retry: false,
   });
   const action = useAction(async () => {
@@ -184,6 +191,7 @@ export default function FlexibleSale() {
             !preview.data ||
             !preview.data.application_checklist?.complete ||
             !isCurrent ||
+            !planReady ||
             preview.isFetching
           )
             return;
@@ -395,13 +403,45 @@ export default function FlexibleSale() {
                   <p className="muted text-sm">Corner status not set; no premium applied.</p>
                 )}
                 <h2>Booking and payment plan</h2>
-                <StagePlanEditor
-                  value={actualPlan}
-                  onChange={setPlan}
-                  net={quote.data.net_price}
-                  bookingEntry={bookingEntry}
-                  setBookingEntry={setBookingEntry}
-                />
+                <label className="flex gap-3 items-start text-sm">
+                  <input
+                    type="checkbox"
+                    checked={special}
+                    onChange={(e) => setSpecial(e.target.checked)}
+                  />
+                  <span>
+                    Special sale
+                    <small className="muted block">
+                      Enter each payment by hand, or leave the balance without a schedule.
+                    </small>
+                  </span>
+                </label>
+                {special ? (
+                  <>
+                    <BookingFields
+                      amount={bookingAmount}
+                      net={quote.data.net_price}
+                      bookingEntry={bookingEntry}
+                      setBookingEntry={setBookingEntry}
+                    />
+                    <ManualSchedule
+                      value={payments}
+                      onChange={setPayments}
+                      balance={new Decimal(quote.data.net_price)
+                        .minus(bookingAmount || 0)
+                        .toFixed(2)}
+                      minDate={bookingDate}
+                    />
+                  </>
+                ) : (
+                  <StagePlanEditor
+                    value={{ ...plan, booking_amount: bookingAmount }}
+                    onChange={setPlan}
+                    net={quote.data.net_price}
+                    bookingEntry={bookingEntry}
+                    setBookingEntry={setBookingEntry}
+                  />
+                )}
               </>
             )
           )}
@@ -490,6 +530,7 @@ export default function FlexibleSale() {
               !preview.data ||
               !preview.data.application_checklist?.complete ||
               !isCurrent ||
+              !planReady ||
               preview.isFetching ||
               !!preview.error ||
               !!quote.error ||
@@ -507,13 +548,16 @@ export default function FlexibleSale() {
         <section className="panel preview-panel space-y-5" aria-label="Schedule review">
           <h2>Review payment schedule</h2>
           <p className="muted text-sm">
-            Dates and amounts below are calculated by the server. Work-start payments remain undated
-            until an admin records work started.
+            {special
+              ? 'The server checks your payments. Any balance you leave out has no due date and is never overdue.'
+              : 'Dates and amounts below are calculated by the server. Work-start payments remain undated until an admin records work started.'}
           </p>
           {!customer || !shop ? (
             <p className="muted">Choose a customer and shop to review the schedule.</p>
           ) : priceCurrent && quote.error ? (
             <ErrorState error={quote.error} retry={() => quote.refetch()} />
+          ) : !planReady ? (
+            <p className="muted">Complete or remove the unfinished payment rows.</p>
           ) : !isCurrent || preview.isFetching ? (
             <Loading />
           ) : preview.error ? (
@@ -533,7 +577,11 @@ export default function FlexibleSale() {
               <SchedulePreview rows={preview.data.schedule} />
             </>
           ) : (
-            <p className="muted">Enter a booking amount and the stage due dates.</p>
+            <p className="muted">
+              {special
+                ? 'Enter a booking amount.'
+                : 'Enter a booking amount and the stage due dates.'}
+            </p>
           )}
         </section>
       </form>

@@ -112,6 +112,49 @@ export function RecurringFields({
     </div>
   );
 }
+export function BookingFields({
+  amount,
+  net,
+  bookingEntry,
+  setBookingEntry,
+}: {
+  amount: string;
+  net?: string;
+  bookingEntry: { mode: 'amount' | 'percentage'; value: string };
+  setBookingEntry: (v: { mode: 'amount' | 'percentage'; value: string }) => void;
+}) {
+  return (
+    <div className="form-grid">
+      <Field label="Booking amount (PKR)" hint="The initial payment recorded with this sale.">
+        <Input
+          aria-label="Booking amount (PKR)"
+          required
+          type="number"
+          min="0.01"
+          step="0.01"
+          value={amount}
+          onChange={(e) => setBookingEntry({ mode: 'amount', value: e.target.value })}
+        />
+      </Field>
+      <Field label="Booking (%)">
+        <Input
+          type="number"
+          min="0.01"
+          max="100"
+          step="any"
+          value={
+            bookingEntry.mode === 'percentage'
+              ? bookingEntry.value
+              : net && Number(net) > 0
+                ? new Decimal(amount || 0).div(net).mul(100).toDecimalPlaces(4).toString()
+                : ''
+          }
+          onChange={(e) => setBookingEntry({ mode: 'percentage', value: e.target.value })}
+        />
+      </Field>
+    </div>
+  );
+}
 export function StagePlanEditor({
   value,
   onChange,
@@ -164,39 +207,12 @@ export function StagePlanEditor({
   };
   return (
     <div className="space-y-5">
-      <div className="form-grid">
-        <Field label="Booking amount (PKR)" hint="The initial payment recorded with this sale.">
-          <Input
-            aria-label="Booking amount (PKR)"
-            required
-            type="number"
-            min="0.01"
-            step="0.01"
-            value={value.booking_amount}
-            onChange={(e) => setBookingEntry({ mode: 'amount', value: e.target.value })}
-          />
-        </Field>
-        <Field label="Booking (%)">
-          <Input
-            type="number"
-            min="0.01"
-            max="100"
-            step="any"
-            value={
-              bookingEntry.mode === 'percentage'
-                ? bookingEntry.value
-                : net && Number(net) > 0
-                  ? new Decimal(value.booking_amount || 0)
-                      .div(net)
-                      .mul(100)
-                      .toDecimalPlaces(4)
-                      .toString()
-                  : ''
-            }
-            onChange={(e) => setBookingEntry({ mode: 'percentage', value: e.target.value })}
-          />
-        </Field>
-      </div>
+      <BookingFields
+        amount={value.booking_amount}
+        net={net}
+        bookingEntry={bookingEntry}
+        setBookingEntry={setBookingEntry}
+      />
       <div className="stage-grid" role="group" aria-label="Payment stages">
         {(Object.keys(names) as (keyof typeof names)[]).map((k) => (
           <div key={k} className="stage-row">

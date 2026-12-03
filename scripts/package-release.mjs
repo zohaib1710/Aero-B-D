@@ -33,7 +33,7 @@ archive.append(
       version,
       revision,
       builtAt: new Date().toISOString(),
-      requiredMigration: '202612010005_application_packets.sql',
+      requiredMigration: '202612040001_special_sales.sql',
     },
     null,
     2,

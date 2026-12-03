@@ -6,6 +6,9 @@ import { Input } from '@/components/ui/input';
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  isSpecialPlan,
+  businessDate,
+  type SpecialPayment,
   type SaleDetail,
   type RevisionPreview,
   type SaleVersion,
@@ -15,6 +18,7 @@ import {
 import { Button } from './ui/button';
 import { ActionDialog, ErrorState, Loading, Money, useAction } from './shared';
 import { SchedulePreview } from './payment-plan';
+import { ManualSchedule, paymentsComplete } from './manual-schedule';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { useSettled } from '@/lib/use-settled';
@@ -71,6 +75,15 @@ export function SaleRevision({ detail: d, onClose }: { detail: SaleDetail; onClo
     due_day: 10,
     recurring: { monthly: 36, quarterly: 25, semiannual: 0 },
   });
+  const special = isSpecialPlan(s.staged_plan),
+    tomorrow = new Date(Date.parse(businessDate()) + 86400000).toISOString().slice(0, 10);
+  const [payments, setPayments] = useState<SpecialPayment[]>(() =>
+    d.schedule
+      .filter((r) => !r.retired && !!r.due_date && r.due_date >= tomorrow && Number(r.unpaid) > 0)
+      .map((r) => ({ due_date: r.due_date!, amount: r.unpaid })),
+  );
+  const manual = special && replace,
+    rowsReady = !manual || paymentsComplete(payments);
   const key = useRef({ body: '', key: crypto.randomUUID() });
   const lookup = useQuery({ queryKey: ['lookups'], queryFn: () => api<Lookups>('/lookups') });
   const tenant = !!lookup.data?.types.find((t) => t.id === s.type_id)?.tenant_discounted;
@@ -80,7 +93,11 @@ export function SaleRevision({ detail: d, onClose }: { detail: SaleDetail; onClo
     additional_discount_amount: additional,
     reason,
     include_overdue: replace && overdue,
-    plan: replace ? { mode: 'replace' as const, ...plan } : { mode: 'keep' as const },
+    plan: manual
+      ? { mode: 'manual' as const, payments }
+      : replace
+        ? { mode: 'replace' as const, ...plan }
+        : { mode: 'keep' as const },
     expected_version: s.revision,
   };
   const settled = useSettled(body),
@@ -94,7 +111,7 @@ export function SaleRevision({ detail: d, onClose }: { detail: SaleDetail; onClo
         body: settled,
         signal,
       }),
-    enabled: !!lookup.data && discountReady && reason.trim().length >= 3,
+    enabled: !!lookup.data && discountReady && rowsReady && reason.trim().length >= 3,
     retry: false,
   });
   const action = useAction(async (payload: unknown) => {
@@ -132,19 +149,32 @@ export function SaleRevision({ detail: d, onClose }: { detail: SaleDetail; onClo
           }}
         >
           <option value="keep">Keep existing dates</option>
-          <option value="replace">Choose a new remaining period</option>
+          <option value="replace">
+            {special ? 'Edit payments by hand' : 'Choose a new remaining period'}
+          </option>
         </NativeSelect>
       </label>
       {replace ? (
         <>
-          <RecurringFields value={plan} onChange={setPlan} />
-          <RevisionShares
-            value={plan}
-            net={preview.data?.net_price}
-            remaining={preview.data?.remaining}
-            onChange={(recurring) => setPlan({ ...plan, recurring })}
-          />
-          <p className="muted text-sm">Replacement installments start one month from today.</p>
+          {special ? (
+            <>
+              <ManualSchedule value={payments} onChange={setPayments} minDate={tomorrow} />
+              <p className="muted text-sm">
+                These replace all unpaid future payments. Anything left over has no due date.
+              </p>
+            </>
+          ) : (
+            <>
+              <RecurringFields value={plan} onChange={setPlan} />
+              <RevisionShares
+                value={plan}
+                net={preview.data?.net_price}
+                remaining={preview.data?.remaining}
+                onChange={(recurring) => setPlan({ ...plan, recurring })}
+              />
+              <p className="muted text-sm">Replacement installments start one month from today.</p>
+            </>
+          )}
           {['admin', 'manager'].includes(user?.role || '') && (
             <label className="flex gap-3 items-start text-sm">
               <input
@@ -175,6 +205,8 @@ export function SaleRevision({ detail: d, onClose }: { detail: SaleDetail; onClo
         <p className="field-error">Enter a discount, or 0 for no discount.</p>
       ) : reason.trim().length < 3 ? (
         <p className="muted text-sm">Enter a reason to preview the change.</p>
+      ) : !rowsReady ? (
+        <p className="muted text-sm">Complete the payment rows to preview the change.</p>
       ) : !current || preview.isFetching ? (
         <Loading />
       ) : preview.error ? (
@@ -243,6 +275,7 @@ export function SaleRevision({ detail: d, onClose }: { detail: SaleDetail; onClo
       <Button
         disabled={
           !current ||
+          !rowsReady ||
           !discountReady ||
           preview.isFetching ||
           !!preview.error ||

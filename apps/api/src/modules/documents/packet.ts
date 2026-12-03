@@ -2,7 +2,7 @@ import PDFDocument from 'pdfkit';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { Decimal } from 'decimal.js';
-import { business, paymentLabel } from '@aero-group/contracts';
+import { business, paymentLabel, undatedLabel } from '@aero-group/contracts';
 import { pdfMoney, pdfDate } from './receipt.js';
 import { renderUrdu, urduCondition } from './urdu.js';
 const require = createRequire(import.meta.url);
@@ -339,12 +339,14 @@ export function renderPacket(packet: PacketDocument) {
           work_start: 'Start of work',
           possession: 'On possession',
           extra: 'Extra principal payments',
+          custom: 'Scheduled payments',
+          unscheduled: 'Balance without schedule',
         } as Record<string, string>
       )[kind] || kind) +
         (group.length > 1
           ? equal
             ? ` — ${group.length} × ${pdfMoney(group[0].amount)}`
-            : ` — ${group.length} payments (rounding differences; see detailed schedule)`
+            : ` — ${group.length} payments (${kind === 'custom' ? '' : 'rounding differences; '}see detailed schedule)`
           : ''),
       pdfMoney(total.toFixed(2)),
     );
@@ -387,7 +389,7 @@ export function renderPacket(packet: PacketDocument) {
     }
     const y = doc.y;
     const vals = [
-      `${paymentLabel(r)}\n${r.due_date ? pdfDate(r.due_date) : 'Awaiting work start'}`,
+      `${paymentLabel(r)}\n${r.due_date ? pdfDate(r.due_date) : undatedLabel(r.kind)}`,
       r.amount,
       r.paid_amount,
       r.unpaid ?? new Decimal(r.amount).minus(r.paid_amount || 0).toFixed(2),

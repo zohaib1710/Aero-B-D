@@ -283,6 +283,19 @@ export const stagedPlanSchema = z
   })
   .strict();
 export type StagedPlan = z.infer<typeof stagedPlanSchema>;
+export const specialPaymentSchema = z.object({ due_date: date, amount: positiveAmount }).strict();
+export const specialPlanSchema = z
+  .object({
+    booking_amount: positiveAmount,
+    payments: z.array(specialPaymentSchema).max(240),
+  })
+  .strict();
+export type SpecialPayment = z.infer<typeof specialPaymentSchema>;
+export type SpecialPlan = z.infer<typeof specialPlanSchema>;
+export const isSpecialPlan = (plan: unknown): plan is SpecialPlan =>
+  !!plan && typeof plan === 'object' && 'payments' in plan;
+export const undatedLabel = (kind: string) =>
+  kind === 'work_start' ? 'Awaiting work start' : 'No due date';
 export const salePricingSchema = z
   .object({
     customer_id: id,
@@ -295,7 +308,7 @@ export const salePricingSchema = z
   .strict();
 export const flexibleSalePlanSchema = salePricingSchema
   .extend({
-    plan: z.union([stagedPlanSchema, simplePlanSchema]),
+    plan: z.union([stagedPlanSchema, specialPlanSchema, simplePlanSchema]),
     application: applicationSaleSchema.optional(),
   })
   .strict();
@@ -322,6 +335,10 @@ export const saleRevisionSchema = z
             due_day: z.coerce.number().int().min(1).max(31),
             recurring: recurringSharesSchema,
           })
+          .strict(),
+        specialPlanSchema
+          .omit({ booking_amount: true })
+          .extend({ mode: z.literal('manual') })
           .strict(),
         simplePlanSchema
           .omit({ booking_amount: true })
@@ -457,7 +474,7 @@ export interface Sale {
   pricing_rate?: string;
   pricing_source?: string;
   public_notes?: string;
-  staged_plan?: StagedPlan | null;
+  staged_plan?: StagedPlan | SpecialPlan | null;
   earlier_unpaid?: string;
   month_unpaid?: string;
   due_this_month?: string;
@@ -530,7 +547,7 @@ export interface Schedule {
   amount: string;
   paid_amount: string;
   unpaid: string;
-  status: Sale['status'] | 'awaiting_work';
+  status: Sale['status'] | 'awaiting_work' | 'unscheduled';
   days_late: number;
   fee_due: string;
   fee_id: number | null;
@@ -574,7 +591,9 @@ export function paymentLabel(row: {
       ? 'Booking'
       : row.kind === 'extra'
         ? 'Extra principal payment'
-        : `Payment ${row.seq} · ${row.kind === 'installment' ? 'Monthly' : row.kind.charAt(0).toUpperCase() + row.kind.slice(1)}`;
+        : row.kind === 'unscheduled'
+          ? 'Balance without schedule'
+          : `Payment ${row.seq} · ${row.kind === 'installment' ? 'Monthly' : row.kind.charAt(0).toUpperCase() + row.kind.slice(1)}`;
   return (
     label +
     (row.retired

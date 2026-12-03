@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import {
   paymentLabel,
+  undatedLabel,
   type Schedule,
   type Page,
   type ScheduleTotals,
@@ -82,7 +83,7 @@ export function PaymentScheduleTable({
       header: 'Due date',
       cell: ({ row }) => (
         <span className="whitespace-nowrap">
-          {row.original.due_date ? day(row.original.due_date) : 'Awaiting work start'}
+          {row.original.due_date ? day(row.original.due_date) : undatedLabel(row.original.kind)}
         </span>
       ),
     },

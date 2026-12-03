@@ -30,6 +30,7 @@ import {
   followupSchema,
   reasonSchema,
   positiveAmount,
+  isSpecialPlan,
   type SaleDetail,
   type Page,
 } from '@aero-group/contracts';
@@ -139,6 +140,7 @@ export default function SalePage() {
       />
       <div className="flex items-center gap-4 flex-wrap">
         <Status value={s.status} days={s.max_days_late} />
+        {isSpecialPlan(s.staged_plan) && <strong className="text-sm">Special sale</strong>}
         <span className="muted text-sm">
           Sold {day(s.sold_on)} · Next due {day(s.next_due)} · {s.grace_days} grace days
         </span>

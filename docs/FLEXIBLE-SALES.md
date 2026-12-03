@@ -73,3 +73,15 @@ Previously deployed simple plan payloads remain accepted for compatibility, but 
 5. Review shop corner classifications and publish the reviewed terms in Administration. Do not bulk-guess legacy classifications.
 
 The terms-only follow-up was applied transactionally as published terms version 2. Financial records, prior terms versions and issued document snapshots were verified unchanged.
+
+## Special sales
+
+Tick **Special sale** on the New Sale form when a customer does not follow the staged plan. The booking payment is still required.
+
+- Payments are entered one by one, each with a due date (on or after the booking date) and an amount. Up to 240 rows; none are required.
+- Rows may total less than the price after booking, never more. The remainder is a **Balance without schedule** line. It counts as money owed but is never overdue and gets no late fee or reminder.
+- Ordinary payments settle dated rows first, then the unscheduled balance. Extra payments follow the standard rule.
+- Admins, managers and the owning officer can later choose **Edit payments by hand**. The new rows must be dated after today and replace unpaid future payments; overdue and paid amounts are protected, and a reason creates a new version.
+- Standard sales cannot be converted to special sales.
+
+Requires migration `202612040001_special_sales.sql`; apply it before deploying this release.

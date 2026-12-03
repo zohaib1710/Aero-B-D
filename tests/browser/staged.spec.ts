@@ -1,6 +1,56 @@
 import { test, expect } from '@playwright/test';
 import { fixtures } from './fixtures';
 
+test('sale preview shows normalized percentages and recovers from a failed request without losing the draft', async ({
+  page,
+}) => {
+  await fixtures(page);
+  await page.route('**/api/v1/sales/pricing', (route) =>
+    route.fulfill({
+      json: {
+        list_price: '4500000',
+        net_price: '4050000',
+        discount_pct: '10.0000000000000000',
+        percentage_discount_amount: '450000',
+        additional_discount_amount: '0',
+        discount_amount: '450000',
+        corner_premium_amount: '0',
+        road_facing_amount: '0',
+      },
+    }),
+  );
+  let failed = true;
+  await page.route('**/api/v1/sales/preview', (route) =>
+    failed
+      ? route.fulfill({
+          status: 500,
+          json: { error: { code: 'INTERNAL_ERROR', message: 'Preview temporarily unavailable' } },
+        })
+      : route.fallback(),
+  );
+  await page.goto('/sales/new');
+  await page.getByLabel('Customer', { exact: true }).selectOption('1');
+  await page.getByLabel('Available shop', { exact: true }).selectOption('1');
+  await page.getByLabel('Allocation due date', { exact: true }).fill('2027-02-10');
+  await page.getByLabel('Confirmation due date', { exact: true }).fill('2027-03-10');
+  await page.getByLabel('Possession due date', { exact: true }).fill('2029-06-10');
+  await expect(
+    page.getByText('Rounded to the nearest 0.5%. Applied: 10%.', { exact: true }),
+  ).toBeVisible();
+  const panel = page.getByRole('region', { name: 'Schedule review' });
+  await expect(panel.getByText('Preview temporarily unavailable')).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Create sale and record booking', exact: true }),
+  ).toBeDisabled();
+  failed = false;
+  await panel.getByRole('button', { name: 'Try again' }).click();
+  await expect(panel.locator('table')).toBeVisible();
+  await expect(panel.getByText('Preview temporarily unavailable')).not.toBeVisible();
+  await expect(page.getByLabel('Customer', { exact: true })).toHaveValue('1');
+  await expect(page.getByLabel('Discount (%)', { exact: true })).toHaveValue('10');
+  await expect(page.getByLabel('Allocation due date', { exact: true })).toHaveValue('2027-02-10');
+});
+
 test('backdated sales retain exact amount discounts and require an entry reason', async ({
   page,
 }) => {

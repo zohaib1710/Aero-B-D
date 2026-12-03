@@ -106,9 +106,9 @@ export async function newSaleReadiness(
   const particulars = applicationSaleSchema.parse(application || {});
   if (existing && !(application as { place?: string })?.place) particulars.place = '';
   const checklist = applicationChecklist(c, sh, particulars);
-  const terms = (
-    await query('SELECT id FROM terms_versions WHERE published ORDER BY id DESC LIMIT 1 FOR SHARE')
-  ).rows[0];
+  const terms = // Terms versions are immutable. A row lock would unnecessarily require UPDATE
+    // permission, which is deliberately revoked from the runtime role.
+    (await query('SELECT id FROM terms_versions WHERE published ORDER BY id DESC LIMIT 1')).rows[0];
   if (!terms)
     checklist.missing.push({
       field: 'terms',

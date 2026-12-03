@@ -512,10 +512,12 @@ export default function FlexibleSale() {
           </p>
           {!customer || !shop ? (
             <p className="muted">Choose a customer and shop to review the schedule.</p>
+          ) : priceCurrent && quote.error ? (
+            <ErrorState error={quote.error} retry={() => quote.refetch()} />
           ) : !isCurrent || preview.isFetching ? (
             <Loading />
           ) : preview.error ? (
-            <ErrorState error={preview.error} />
+            <ErrorState error={preview.error} retry={() => preview.refetch()} />
           ) : preview.data ? (
             <>
               <div className="summary-strip !grid-cols-2">

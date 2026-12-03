@@ -17,6 +17,7 @@ export function DiscountFields({
   fixed?: boolean;
   applied?: string;
 }) {
+  const appliedPercentage = applied === undefined ? undefined : new Decimal(applied).toString();
   return (
     <div className="form-grid">
       <Field
@@ -24,7 +25,7 @@ export function DiscountFields({
         hint={
           fixed
             ? 'Fixed, preapproved Tanant floor percentage. An additional amount is permitted.'
-            : `Rounded to the nearest 0.5%.${applied !== undefined ? ' Applied: ' + applied + '%.' : ''}`
+            : `Rounded to the nearest 0.5%.${appliedPercentage !== undefined ? ' Applied: ' + appliedPercentage + '%.' : ''}`
         }
       >
         <Input

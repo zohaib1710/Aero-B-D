@@ -92,6 +92,7 @@ The existing public site was checked before deployment preparation: `/` returned
 
 ## Common deployment errors
 
+- **Sale preview reports `42501` / permission denied for `terms_versions`:** deploy the readiness-query correction. Immutable terms are read with plain SELECT; requesting a row lock unnecessarily requires UPDATE permission. Keep historical terms read-only rather than granting UPDATE. The fix requires no migration or database-grant change.
 - **`ERR_REQUIRE_ESM` from Fontkit in `urdu.js`:** deploy the fix using a native ESM `openSync` import. Fontkit 3 cannot be loaded through `createRequire` on Vercel, even when local Node accepts it. Commit the renderer, API package and lockfile changes, then deploy the new commit rather than redeploying the older broken commit.
 - **Production requires `COOKIE_SIGNING_SECRET`:** add the existing strong secret (32+ characters) to the project's Production environment and redeploy. Do not hardcode it or generate a different value on each request.
 - **Request origin is not allowed:** use the canonical domain and set `APP_URL` to its exact HTTPS origin, then redeploy.

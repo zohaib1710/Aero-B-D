@@ -88,7 +88,7 @@ export async function reportData(
     } else {
       const row = (
         await query(
-          `SELECT (to_jsonb(s)||jsonb_build_object('list_price',s.list_price::text,'original_property_price',s.original_property_price::text,'net_price',s.net_price::text,'discount_pct',s.discount_pct::text,'additional_discount_amount',s.additional_discount_amount::text,'corner_premium_amount',s.corner_premium_amount::text,'corner_premium_pct',s.corner_premium_pct::text,'pricing_rate',s.pricing_rate::text,'road_facing_amount',s.road_facing_amount::text,'road_facing_pct',s.road_facing_pct::text)) sale,(to_jsonb(c)||jsonb_build_object('customer_type',(SELECT name FROM customer_types WHERE id=c.type_id))) customer,(to_jsonb(sh)||jsonb_build_object('area_sqft',sh.area_sqft::text,'rate_per_sqft',sh.rate_per_sqft::text)) shop,f.name floor FROM sales s JOIN customers c ON c.id=s.customer_id JOIN shops sh ON sh.id=s.shop_id JOIN floors f ON f.id=sh.floor_id WHERE s.id=$1`,
+          `SELECT (to_jsonb(s)||jsonb_build_object('list_price',s.list_price::text,'original_property_price',s.original_property_price::text,'net_price',s.net_price::text,'discount_pct',s.discount_pct::text,'additional_discount_amount',s.additional_discount_amount::text,'corner_premium_amount',s.corner_premium_amount::text,'corner_premium_pct',s.corner_premium_pct::text,'pricing_rate',s.pricing_rate::text,'road_facing_amount',s.road_facing_amount::text,'road_facing_pct',s.road_facing_pct::text,'booking_gross',s.booking_gross::text)) sale,(to_jsonb(c)||jsonb_build_object('customer_type',(SELECT name FROM customer_types WHERE id=c.type_id))) customer,(to_jsonb(sh)||jsonb_build_object('area_sqft',sh.area_sqft::text,'rate_per_sqft',sh.rate_per_sqft::text)) shop,f.name floor FROM sales s JOIN customers c ON c.id=s.customer_id JOIN shops sh ON sh.id=s.shop_id JOIN floors f ON f.id=sh.floor_id WHERE s.id=$1`,
           [sale],
         )
       ).rows[0];
@@ -135,8 +135,17 @@ export async function reportData(
       `CNIC: ${c.cnic || 'Not recorded'} · Contact: ${c.phone || 'Not recorded'}`,
       `Shop ${snapshot.shop.shop_no} · ${snapshot.floor} · Area: ${snapshot.shop.area_sqft} sq ft`,
       `Booking date: ${pdfDate(s.sold_on)} · Rate per sq ft: ${s.pricing_rate ? pdfMoney(s.pricing_rate) : 'Historical rate not recorded'}`,
-      `Original property price: ${pdfMoney(s.list_price)} · Percentage discount: ${s.discount_pct}%`,
-      `Percentage discount amount: ${pdfMoney(new Decimal(s.original_property_price || s.list_price).mul(s.discount_pct).div(100).toFixed(2))} · Additional discount: ${pdfMoney(s.additional_discount_amount || 0)}`,
+      `Original property price: ${pdfMoney(s.list_price)} · Percentage discount: ${Number(s.discount_pct)}%${s.discount_basis === 'booking' ? ' of the booking amount ' + pdfMoney(String(s.booking_gross)) : ''}`,
+      `Percentage discount amount: ${pdfMoney(
+        new Decimal(
+          s.discount_basis === 'booking'
+            ? s.booking_gross
+            : s.original_property_price || s.list_price,
+        )
+          .mul(s.discount_pct)
+          .div(100)
+          .toFixed(2),
+      )} · Additional discount: ${pdfMoney(s.additional_discount_amount || 0)}`,
       `Corner premium: ${pdfMoney(s.corner_premium_amount || 0)} · Final property price: ${pdfMoney(s.net_price)}`,
       `Terms version: ${terms.id ?? 'Not recorded'}${document ? ' · Issued ' + pdfDate(document.created_at, true) + ' (Pakistan time)' : ' · DRAFT: not issued; terms require publication before final issuance.'}`,
     ];

@@ -22,7 +22,7 @@ import {
 import { DynamicForm, type FormField, type FormSchema } from '@/components/forms';
 import { HistoryTable } from '@/components/history';
 import { api } from '@/lib/api';
-import { day } from '@/lib/utils';
+import { day, percent } from '@/lib/utils';
 import { useSession } from '@/lib/session';
 import {
   canManage,
@@ -148,8 +148,12 @@ export default function SalePage() {
       <div className="summary-strip">
         {[
           ['Original property price', s.list_price],
-          ['Discount', `${s.discount_pct}%`],
-          ['Percentage discount', s.percentage_discount_amount ?? s.discount_amount],
+          ['Discount', percent(s.discount_pct)],
+          ...(s.discount_basis === 'booking' ? [['Booking amount', s.booking_gross]] : []),
+          [
+            s.discount_basis === 'booking' ? 'Discount on booking' : 'Percentage discount',
+            s.percentage_discount_amount ?? s.discount_amount,
+          ],
           ['Additional discount', s.additional_discount_amount ?? '0'],
           ['Total discount', s.discount_amount],
           ['Corner premium', s.corner_premium_amount ?? '0'],

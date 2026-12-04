@@ -100,7 +100,11 @@ router.post(
               ['customer_types', ctx.type_id],
             ] as const)
               if (id && !(await query(`SELECT 1 FROM app.${table} WHERE id=$1`, [id])).rowCount)
-                throw new HttpError(400, 'INVALID_CONTEXT', 'The dashboard selection is invalid.');
+                throw new HttpError(
+                  400,
+                  'INVALID_CONTEXT',
+                  'That dashboard selection did not work. Refresh the page and try again.',
+                );
         },
         true,
       );
@@ -196,14 +200,14 @@ router.post(
           throw new HttpError(
             503,
             'AI_INVALID_TOOL',
-            'The assistant requested an unsupported tool sequence.',
+            'The assistant could not answer that. Try asking in a different way.',
           );
         const call: ToolCall = message.tool_calls[0];
         if (call.function?.name !== 'read_records')
           throw new HttpError(
             400,
             'AI_INVALID_TOOL',
-            'The assistant requested an unavailable action.',
+            'The assistant cannot do that. Try asking in a different way.',
           );
         send({ type: 'progress', message: 'Reading authorized business records…' });
         await service.assertScope(req.staff, c.fingerprint);

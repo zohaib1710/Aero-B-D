@@ -92,19 +92,21 @@ export function ErrorState({ error, retry }: { error: unknown; retry?: () => voi
     <div className="error-state" role="alert">
       <AlertCircle size={22} />
       <div>
-        <h3>We couldn’t load this information</h3>
+        <h3>
+          {error instanceof ApiError && error.status >= 400 && error.status < 500
+            ? 'Please check this'
+            : 'Something went wrong'}
+        </h3>
         <p>{e.message || 'Please try again.'}</p>
         {error instanceof ApiError && error.details?.length > 0 && (
           <ul className="mt-2 text-sm list-disc pl-4">
             {error.details.map((d, i) => (
-              <li key={i}>
-                {d.field}: {d.message}
-              </li>
+              <li key={i}>{d.message}</li>
             ))}
           </ul>
         )}
-        {error instanceof ApiError && error.requestId && (
-          <small>Reference: {error.requestId}</small>
+        {error instanceof ApiError && error.requestId && error.status >= 500 && (
+          <small>If this keeps happening, send support this code: {error.requestId}</small>
         )}
       </div>
       {retry && (
@@ -160,7 +162,8 @@ export function useAction<TVariables>(
       toast.success(message);
       client.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'session' });
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: Error) =>
+      toast.error((e instanceof ApiError && e.details?.[0]?.message) || e.message),
   });
 }
 export function useList() {

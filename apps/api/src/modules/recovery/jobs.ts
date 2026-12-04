@@ -9,7 +9,7 @@ export async function runNightly(asof = businessDate()) {
     throw new HttpError(
       503,
       'JOBS_DISABLED',
-      'Scheduled processing is disabled until migration reconciliation',
+      'Automatic processing is turned off. Contact your administrator.',
     );
   try {
     return await transaction(null, async () => {
@@ -25,9 +25,17 @@ export async function runNightly(asof = businessDate()) {
 }
 export async function dispatch() {
   if (config.ENABLE_JOBS !== 'true' || config.ENABLE_EMAIL !== 'true')
-    throw new HttpError(503, 'DELIVERY_DISABLED', 'Jobs and email must be enabled before dispatch');
+    throw new HttpError(
+      503,
+      'DELIVERY_DISABLED',
+      'Email sending is turned off. Contact your administrator.',
+    );
   if (!config.SMTP_HOST || !config.SMTP_USER || !config.SMTP_PASSWORD || !config.SMTP_FROM)
-    throw new HttpError(503, 'SMTP_NOT_CONFIGURED', 'Configure SMTP before dispatch');
+    throw new HttpError(
+      503,
+      'SMTP_NOT_CONFIGURED',
+      'Email is not set up yet. Contact your administrator.',
+    );
   const run = (await query("INSERT INTO app.job_runs(kind) VALUES('dispatch') RETURNING id"))
     .rows[0].id;
   let sent = 0,

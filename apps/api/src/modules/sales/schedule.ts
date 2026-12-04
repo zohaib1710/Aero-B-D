@@ -33,7 +33,7 @@ export async function currentSchedule(
       throw new HttpError(
         404,
         'SALE_CANCELLED',
-        'Current schedules exclude cancelled sales; use a historical version',
+        'This sale is cancelled. Open an earlier version to see its schedule.',
       );
   }
   const officer = staff.role === 'officer' ? staff.id : null;

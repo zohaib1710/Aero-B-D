@@ -34,7 +34,7 @@ test('staged sale form generates separate recurring installments and requires a 
   await expect(page.getByRole('button', { name: 'Create sale and record booking' })).toBeDisabled();
   await page.getByLabel('Booking amount (PKR)', { exact: true }).fill('450000');
   await page.getByRole('checkbox', { name: 'Semiannual', exact: true }).check();
-  await expect(page.getByText('PKR 49,702.86', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('PKR 54,256.72', { exact: true }).first()).toBeVisible();
   await page.getByRole('combobox', { name: 'Payment method', exact: true }).selectOption('mom');
   await page.getByRole('textbox', { name: 'MoM reference', exact: true }).fill('MOM-123');
   await expect(page.getByText(/booking will remain unpaid/)).toBeVisible();
@@ -198,7 +198,7 @@ test('rapid plan changes discard stale previews and full booking removes install
     release();
   }
   await expect(page.getByText('PKR 999', { exact: true })).toHaveCount(0);
-  await page.getByLabel('Booking amount (PKR)', { exact: true }).fill('4050000');
+  await page.getByLabel('Booking amount (PKR)', { exact: true }).fill('4500000');
   await expect(page.getByLabel('Period in months')).toBeDisabled();
   await expect(page.getByText('1 records', { exact: true })).toBeVisible();
   await expect(page.getByText('Ordinary installment', { exact: true })).toHaveCount(0);

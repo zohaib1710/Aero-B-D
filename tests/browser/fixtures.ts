@@ -684,14 +684,16 @@ export async function fixtures(
         });
       const base = 4500000,
         discount = tenantPreview ? 30 : Math.round(Number(previewBody.discount_pct ?? 10) * 2) / 2,
-        net =
-          Math.round(base * (1 - discount / 100) * 100) / 100 -
-          Number(previewBody.additional_discount_amount || 0);
-      const plan = previewBody.plan;
+        plan = previewBody.plan,
+        agreed = Number(plan?.booking_amount || previewBody.booking_amount || 0),
+        percentOff = Math.round(agreed * discount) / 100,
+        off = agreed ? percentOff + Number(previewBody.additional_discount_amount || 0) : 0,
+        net = base - off,
+        payable = agreed - off;
       const generated: any[] = [];
       let total = 0;
       if (path === '/sales/preview' && plan) {
-        const booking = Number(plan.booking_amount || 0);
+        const booking = payable;
         total += booking;
         if (booking > 0)
           generated.push({
@@ -822,10 +824,14 @@ export async function fixtures(
       data = {
         list_price: base.toFixed(2),
         net_price: net.toFixed(2),
-        booking_amount: String(plan?.booking_amount || 0),
-        remaining_balance: String(net - Number(plan?.booking_amount || 0)),
+        booking_amount: String(payable),
+        discount_basis: 'booking',
+        booking_gross: agreed ? String(agreed) : null,
+        booking_payable: agreed ? String(payable) : null,
+        percentage_discount_amount: String(percentOff),
+        remaining_balance: String(net - payable),
         ordinary_installment: (
-          (net - Number(plan?.booking_amount || 0)) /
+          (net - payable) /
           ((plan?.period_months || 12) +
             (plan?.larger_installments === 'quarterly'
               ? Math.floor(plan.period_months / 3)
@@ -839,7 +845,7 @@ export async function fixtures(
           plan.period_months < (plan.larger_installments === 'quarterly' ? 3 : 6)
             ? '0.00'
             : (
-                ((net - Number(plan?.booking_amount || 0)) * 2) /
+                ((net - payable) * 2) /
                 ((plan?.period_months || 12) +
                   (plan?.larger_installments === 'quarterly'
                     ? Math.floor(plan.period_months / 3)
@@ -989,7 +995,11 @@ export async function fixtures(
         expected_version: 1,
       };
     else if (path === '/document-pricing-settings')
-      data = { road_facing_direction: 'premium', road_facing_pct: '0' };
+      data = {
+        corner_premium_pct: '10.00',
+        road_facing_direction: 'premium',
+        road_facing_pct: '0',
+      };
     else if (path === '/sales' && method === 'POST') data = { sale_id: 1 };
     else if (path === '/operations') data = { jobs: [], emailEnabled: false, jobsEnabled: false };
     else if (/^\/sales\/\d+\/reminder-preview$/.test(path))

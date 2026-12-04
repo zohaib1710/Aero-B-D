@@ -1,4 +1,4 @@
-import { RoadPricing } from '@/components/road-pricing';
+import { ShopPricing } from '@/components/shop-pricing';
 import { Construction, TermsEditor } from '@/components/staged-administration';
 import { NativeSelect } from '@/components/ui/native-select';
 import { FloorSalesSummary } from '@/components/floor-sales';
@@ -110,33 +110,22 @@ function Configuration({ kind }: { kind: 'floors' | 'customer-types' | 'shops' }
               hint: 'Display only; square-foot area determines price.',
             },
             {
-              name: 'is_road_facing',
-              label: 'Road-facing',
-              type: 'select',
-              nullable: true,
-              options: [
-                { value: '', label: 'Not recorded' },
-                { value: 'true', label: 'Yes' },
-                { value: 'false', label: 'No' },
-              ],
-            },
-            {
               name: 'is_corner',
-              label: 'Corner classification',
+              label: 'Corner shop',
               type: 'select',
-              nullable: true,
               options: [
-                { value: '', label: 'Not specified' },
-                { value: 'true', label: 'Corner shop' },
-                { value: 'false', label: 'Non-corner shop' },
+                { value: 'false', label: 'No' },
+                { value: 'true', label: 'Yes' },
               ],
             },
             {
-              name: 'corner_premium_pct',
-              label: 'Corner premium (%)',
-              type: 'number',
-              numeric: true,
-              min: 0,
+              name: 'is_road_facing',
+              label: 'Road facing',
+              type: 'select',
+              options: [
+                { value: 'false', label: 'No' },
+                { value: 'true', label: 'Yes' },
+              ],
             },
             ...(edit
               ? [
@@ -163,7 +152,16 @@ function Configuration({ kind }: { kind: 'floors' | 'customer-types' | 'shops' }
       ? ['code', 'name', 'sort_order']
       : kind === 'customer-types'
         ? ['name', 'grace_days', 'late_fee_pct_month', 'customers']
-        : ['shop_no', 'floor', 'area_sqft', 'rate_per_sqft', 'list_price', 'status'];
+        : [
+            'shop_no',
+            'floor',
+            'area_sqft',
+            'rate_per_sqft',
+            'list_price',
+            'is_corner',
+            'is_road_facing',
+            'status',
+          ];
   return (
     <>
       <div className="filterbar">
@@ -200,10 +198,18 @@ function Configuration({ kind }: { kind: 'floors' | 'customer-types' | 'shops' }
           columns={[
             ...columns.map((key) => ({
               accessorKey: key,
-              header: key.replaceAll('_', ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+              header:
+                { is_corner: 'Corner shop', is_road_facing: 'Road facing' }[key] ||
+                key.replaceAll('_', ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
               cell: ({ row }: { row: { original: Row } }) =>
                 key === 'status' ? (
                   <Status value={String(row.original[key])} />
+                ) : key.startsWith('is_') ? (
+                  row.original[key] ? (
+                    'Yes'
+                  ) : (
+                    'No'
+                  )
                 ) : (
                   String(row.original[key] ?? 'Default')
                 ),
@@ -255,7 +261,6 @@ function Configuration({ kind }: { kind: 'floors' | 'customer-types' | 'shops' }
                     [
                       'rate_per_sqft',
                       'is_corner',
-                      'corner_premium_pct',
                       'reason',
                       'dimensions',
                       'is_road_facing',
@@ -264,12 +269,20 @@ function Configuration({ kind }: { kind: 'floors' | 'customer-types' | 'shops' }
                 : fields
             }
             defaults={
-              edit || {
-                sort_order: 0,
-                floor_id: lookup.data?.floors[0]?.id,
-                corner_premium_pct: 10,
-                is_corner: null,
-              }
+              edit
+                ? kind === 'shops'
+                  ? {
+                      ...edit,
+                      is_corner: String(!!edit.is_corner),
+                      is_road_facing: String(!!edit.is_road_facing),
+                    }
+                  : edit
+                : {
+                    sort_order: 0,
+                    floor_id: lookup.data?.floors[0]?.id,
+                    is_corner: 'false',
+                    is_road_facing: 'false',
+                  }
             }
             onSubmit={async (data) => {
               await action.mutateAsync(
@@ -279,7 +292,6 @@ function Configuration({ kind }: { kind: 'floors' | 'customer-types' | 'shops' }
                       dimensions: data.dimensions,
                       is_road_facing: data.is_road_facing,
                       is_corner: data.is_corner,
-                      corner_premium_pct: data.corner_premium_pct,
                       reason: data.reason,
                     }
                   : data,
@@ -732,11 +744,11 @@ export default function Administration() {
         </TabsList>
         {['floors', 'customer-types', 'shops'].map((v) => (
           <TabsContent key={v} value={v}>
+            {v === 'shops' && <ShopPricing />}
             <Configuration key={v} kind={v as 'floors' | 'customer-types' | 'shops'} />
           </TabsContent>
         ))}
         <TabsContent value="rules">
-          <RoadPricing />
           <Rules />
         </TabsContent>
         <TabsContent value="reminders">

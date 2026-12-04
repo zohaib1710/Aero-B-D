@@ -15,7 +15,7 @@ test('tenant sale form shows its fixed automatic discount and restores manual di
   await expect(page.getByText(/Fixed, preapproved Tanant/)).toBeVisible();
   await expect(page.getByLabel('Discount (%)')).toHaveAttribute('readonly', '');
   await page.getByLabel('Booking amount (PKR)', { exact: true }).fill('450000');
-  await expect(page.getByText('PKR 1,350,000', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('PKR 135,000', { exact: true }).first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Create sale and record booking' })).toBeEnabled();
   await page.getByLabel('Available shop', { exact: true }).selectOption('2');
   await expect(page.getByText(/Tenant sales are not allowed on 2nd Floor/).first()).toBeVisible();

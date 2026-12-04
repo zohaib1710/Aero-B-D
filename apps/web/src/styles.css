@@ -1844,3 +1844,77 @@ tbody tr:hover {
 .stage-row .money {
   overflow-wrap: anywhere;
 }
+
+/* New sale: live summary beside the form */
+.sale-review {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+@media (min-width: 901px) {
+  .sale-review {
+    position: sticky;
+    top: 100px;
+    max-height: calc(100vh - 120px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    grid-auto-rows: max-content;
+  }
+}
+.sale-facts {
+  display: grid;
+  margin: 0;
+  font-size: 0.875rem;
+}
+.sale-facts > div {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.sale-facts dt {
+  color: var(--muted);
+}
+.sale-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* Scroll bars: slim, rounded and theme-coloured. Appearance only. */
+:root {
+  --scroll-thumb: color-mix(in srgb, var(--muted) 38%, transparent);
+  --scroll-thumb-hover: color-mix(in srgb, var(--muted) 68%, transparent);
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+  background-clip: padding-box;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  min-height: 40px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scroll-thumb-hover);
+}
+/* The sidebar is dark in both themes. */
+.sidebar,
+.sidebar * {
+  --scroll-thumb: #ffffff30;
+  --scroll-thumb-hover: #ffffff60;
+}
+/* Firefox. Chrome would drop the rounded style above if these applied there too. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
+}

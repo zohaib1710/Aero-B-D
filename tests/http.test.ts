@@ -340,7 +340,7 @@ it('creates an officer sale with atomic booking, preapproved discount and tracke
     ).rows[0].n,
   ).toBe(1);
   const detail = await (await call(`/sales/${saved.sale_id}`)).json();
-  expect(Number(detail.sale.received)).toBe(9000);
+  expect(Number(detail.sale.received)).toBe(8100);
   expect(detail.sale.discount_pct).toBe('10.00');
   const draft = {
     discount_pct: 15,
@@ -534,7 +534,7 @@ it('requires review before confirming non-cash booking and excludes pending mone
     '20000000-0000-4000-8000-000000000004',
   );
   expect(result.status).toBe(200);
-  expect(Number((await (await call(`/sales/${created.sale_id}`)).json()).sale.received)).toBe(9000);
+  expect(Number((await (await call(`/sales/${created.sale_id}`)).json()).sale.received)).toBe(8100);
 });
 
 it('exports authorized PDF documents and restricts cross-officer documents and payment registers', async () => {
@@ -815,7 +815,7 @@ it('handles dated staged sales, construction previews, immutable issued document
   const previewResponse = await call('/sales/preview', 'POST', body);
   expect(previewResponse.status).toBe(200);
   const preview = await previewResponse.json();
-  expect(Number(preview.net_price)).toBe(970000);
+  expect(Number(preview.net_price)).toBe(1064815);
   expect(Number(preview.discount_pct)).toBe(10.5);
   expect(preview.schedule.some((r: any) => r.kind === 'work_start' && r.due_date === null)).toBe(
     true,
@@ -902,7 +902,7 @@ it('handles dated staged sales, construction previews, immutable issued document
   const snapshot = (
     await db.query<any>('SELECT snapshot FROM sale_documents WHERE id=$1', [doc.id])
   ).rows[0].snapshot;
-  expect(snapshot.sale.net_price).toBe('970000.00');
+  expect(snapshot.sale.net_price).toBe('1064815.00');
   expect(snapshot.template_version).toBe(2);
   expect(snapshot.sale.application.place).toBe('Karachi');
   expect(typeof snapshot.schedule[0].amount).toBe('string');
@@ -967,7 +967,7 @@ it('handles dated staged sales, construction previews, immutable issued document
   expect(content).toContain('Customer-facing original note');
   expect(content).not.toContain('Updated customer-facing note');
   expect(content).toContain('Reviewed business terms');
-  expect(content).toContain('970,000');
+  expect(content).toContain('1,064,815');
   expect(content).toContain('Awaiting work start');
   await pdf.cleanup();
 });

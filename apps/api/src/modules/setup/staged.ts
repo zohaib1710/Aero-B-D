@@ -134,7 +134,7 @@ router.post(
         throw new HttpError(
           400,
           'TERMS_REVIEW_REQUIRED',
-          'Resolve all review flags and markers before publishing',
+          'Finish every item marked for review before publishing.',
         );
       return (
         await query(
@@ -168,7 +168,7 @@ router.post(
         throw new HttpError(
           409,
           'STALE_VERSION',
-          'Sale changed or is cancelled; refresh before saving',
+          'This sale was changed or cancelled. Refresh the page and try again.',
         );
       await query("SELECT fn_snapshot_sale($1,$2,'notes')", [sale, p.reason]);
       return changed.rows[0];
@@ -203,7 +203,7 @@ router.post(
           throw new HttpError(
             409,
             'STALE_VERSION',
-            'Sale changed or is cancelled; refresh before saving',
+            'This sale was changed or cancelled. Refresh the page and try again.',
           );
         await query("SELECT fn_snapshot_sale($1,$2,'application')", [sale, p.reason]);
         return changed.rows[0];

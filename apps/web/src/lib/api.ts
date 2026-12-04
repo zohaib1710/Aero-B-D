@@ -13,7 +13,7 @@ let csrfRequest: Promise<string> | undefined;
 export async function csrf() {
   csrfRequest ??= fetch('/api/v1/auth/csrf', { credentials: 'same-origin' })
     .then(async (r) => {
-      if (!r.ok) throw new Error('Could not initialize a secure session');
+      if (!r.ok) throw new Error('Could not connect securely. Refresh the page and try again.');
       return (await r.json()).token as string;
     })
     .catch((e) => {
@@ -39,6 +39,9 @@ export async function api<T>(
     credentials: 'same-origin',
     signal: options.signal,
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
+  }).catch((e: Error) => {
+    if (e.name === 'AbortError') throw e;
+    throw new ApiError(0, 'OFFLINE', 'Cannot reach the system. Check your internet connection.');
   });
   const data = await response.json().catch(() => null);
   if (!response.ok) {
@@ -51,7 +54,7 @@ export async function api<T>(
     throw new ApiError(
       response.status,
       data?.error?.code || 'REQUEST_FAILED',
-      data?.error?.message || 'Request failed',
+      data?.error?.message || 'Something went wrong. Please try again.',
       data?.error?.details,
       data?.error?.requestId,
     );

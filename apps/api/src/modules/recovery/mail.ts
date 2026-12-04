@@ -19,7 +19,7 @@ export async function sendEmail(to: string, message: string, profile: Business) 
     throw new HttpError(
       503,
       'SMTP_NOT_CONFIGURED',
-      'Configure the authorized SMTP mailbox before enabling email',
+      'Email is not set up yet. Contact your administrator.',
     );
   const transporter = nodemailer.createTransport({
     host: config.SMTP_HOST,

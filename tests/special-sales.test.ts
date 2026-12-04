@@ -30,13 +30,13 @@ async function create(
   const today = await day(0);
   return (
     await rows(
-      'SELECT fn_create_staged_sale($1,1,4,10,0,NULL,$2::date,$3,$4,$5::jsonb,$6::jsonb) id',
+      'SELECT fn_create_staged_sale($1,1,4,0,100000,NULL,$2::date,$3,$4,$5::jsonb,$6::jsonb) id',
       [
         customer,
         options.date ?? today,
         options.date ? 'Original agreement entered' : null,
         '',
-        JSON.stringify({ booking_amount: '90000', payments }),
+        JSON.stringify({ booking_amount: '190000', payments }),
         JSON.stringify({ mode: options.mode ?? 'cash', reference: 'REF-1' }),
       ],
     )
@@ -62,9 +62,9 @@ const pay = (sale: number, amount: number, purpose = 'ordinary') =>
     amount,
     purpose,
   ]);
-async function revise(sale: number, plan: unknown, discount = 10) {
+async function revise(sale: number, plan: unknown, discount = 0) {
   const version = (await rows('SELECT revision FROM sales WHERE id=$1', [sale]))[0].revision;
-  return rows('SELECT fn_apply_staged_revision($1,$2,$3,0,$4::jsonb,false,$5)', [
+  return rows('SELECT fn_apply_staged_revision($1,$2,$3,100000,$4::jsonb,false,$5)', [
     sale,
     version,
     discount,
@@ -176,7 +176,7 @@ describe('special sale revisions', () => {
       ['unscheduled', null, '510000.00'],
     ]);
     const s = (await rows('SELECT staged_plan,revision FROM sales WHERE id=$1', [sale]))[0];
-    expect(s.staged_plan.booking_amount).toBe('90000');
+    expect(s.staged_plan.booking_amount).toBe('90000.00');
     expect(s.staged_plan.payments).toHaveLength(1);
     expect(await principal(sale)).toEqual({ total: '900000.00', paid: '90000.00' });
   });
@@ -193,7 +193,7 @@ describe('special sale revisions', () => {
   it('keeps dates when only the discount changes', async () => {
     const sale = await create([]);
     await revise(sale, { mode: 'keep' }, 20);
-    expect(Number((await summary(sale)).balance)).toBe(710000);
+    expect(Number((await summary(sale)).balance)).toBe(772000);
     expect((await schedule(sale)).at(-1)).toMatchObject({ kind: 'unscheduled', due: null });
   });
   it.each([

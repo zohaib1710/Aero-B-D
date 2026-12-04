@@ -88,8 +88,11 @@ it('applies independent road and corner adjustments with half-percent rounding',
     "UPDATE shops SET area_sqft=10,rate_per_sqft=100000,is_corner=true,is_road_facing=true WHERE id=1;INSERT INTO customers(name,type_id) VALUES('Road fixture',1);",
   );
   const q = async () =>
-    (await db.query<any>('SELECT fn_quote_sale((SELECT max(id) FROM customers),1,10,25000) p'))
-      .rows[0].p;
+    (
+      await db.query<any>(
+        'SELECT fn_quote_sale((SELECT max(id) FROM customers),1,10,25000,NULL,current_date,NULL,1000000) p',
+      )
+    ).rows[0].p;
   await db.exec(
     "UPDATE document_pricing_settings SET road_facing_direction='premium',road_facing_pct=5.5",
   );
@@ -101,8 +104,10 @@ it('applies independent road and corner adjustments with half-percent rounding',
   );
   expect(Number((await q()).net_price)).toBe(920000);
   await expect(
-    db.query('SELECT fn_quote_sale((SELECT max(id) FROM customers),1,95,0)'),
-  ).rejects.toThrow('Combined discounts');
+    db.query(
+      'SELECT fn_quote_sale((SELECT max(id) FROM customers),1,100,0,NULL,current_date,NULL,500000)',
+    ),
+  ).rejects.toThrow('less than the booking amount');
   await db.exec('UPDATE shops SET is_road_facing=false WHERE id=1');
   expect(Number((await q()).net_price)).toBe(975000);
 });
@@ -241,7 +246,7 @@ it('freezes road pricing and receipt particulars while allowing later payment co
     ).rows[0].p;
     expect(revised.road_facing_direction).toBe('premium');
     expect(Number(revised.road_facing_pct)).toBe(5);
-    expect(Number(revised.net_price)).toBe(950000);
+    expect(Number(revised.net_price)).toBe(1132000);
     await db.query('SELECT fn_confirm_payment($1,3)', [r.id]);
     expect(
       (await db.query<any>('SELECT confirmation_status FROM receipts WHERE id=$1', [r.id])).rows[0]

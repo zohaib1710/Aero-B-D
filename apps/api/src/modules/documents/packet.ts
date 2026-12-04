@@ -300,25 +300,30 @@ export function renderPacket(packet: PacketDocument) {
   );
   const rows: any[] = p.schedule || [];
   const booking = rows.find((r) => r.kind === 'booking');
+  const onBooking = s.discount_basis === 'booking',
+    received = p.agreed_booking_amount ?? s.staged_plan?.booking_amount ?? booking?.amount ?? 0,
+    percentOff = new Decimal(onBooking ? s.booking_gross : base)
+      .mul(s.discount_pct)
+      .div(100)
+      .toDecimalPlaces(2);
+  row('DOWN PAYMENT (agreed booking)', pdfMoney(onBooking ? String(s.booking_gross) : received));
   row(
-    'DOWN PAYMENT (agreed booking)',
-    pdfMoney(p.agreed_booking_amount ?? s.staged_plan?.booking_amount ?? booking?.amount ?? 0),
+    'DISCOUNT ' + Number(s.discount_pct) + (onBooking ? '% OF BOOKING' : '%'),
+    pdfMoney(percentOff.toFixed(2)),
   );
-  row('DISCOUNT ' + s.discount_pct + '%', pdfMoney(base.mul(s.discount_pct).div(100).toFixed(2)));
   row('ADDITIONAL DISCOUNT', pdfMoney(s.additional_discount_amount || 0));
   if (s.road_facing_direction === 'discount')
     row('ROAD-FACING DISCOUNT', pdfMoney(road.toFixed(2)));
   row(
     'TOTAL DISCOUNT',
     pdfMoney(
-      base
-        .mul(s.discount_pct)
-        .div(100)
+      percentOff
         .plus(s.additional_discount_amount || 0)
         .plus(s.road_facing_direction === 'discount' ? road : 0)
         .toFixed(2),
     ),
   );
+  if (onBooking) row('DOWN PAYMENT PAYABLE AFTER DISCOUNT', pdfMoney(received));
   row('FINAL COST', pdfMoney(s.net_price));
   row('PER SQFT RATE', pdfMoney(new Decimal(s.net_price).div(sh.area_sqft).toFixed(2)));
   paragraph('SCHEDULE', 11);

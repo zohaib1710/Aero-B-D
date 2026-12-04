@@ -9,7 +9,9 @@ export function DiscountFields({
   onAdditional,
   fixed = false,
   applied,
+  basis = 'booking',
 }: {
+  basis?: 'price' | 'booking';
   percentage: string;
   additional: string;
   onPercentage: (v: string) => void;
@@ -25,7 +27,7 @@ export function DiscountFields({
         hint={
           fixed
             ? 'Fixed, preapproved Tanant floor percentage. An additional amount is permitted.'
-            : `Rounded to the nearest 0.5%.${appliedPercentage !== undefined ? ' Applied: ' + appliedPercentage + '%.' : ''}`
+            : `${basis === 'booking' ? 'Of the booking amount. ' : 'Of the shop price. '}Rounded to the nearest 0.5%.${appliedPercentage !== undefined ? ' Applied: ' + appliedPercentage + '%.' : ''}`
         }
       >
         <Input
@@ -52,7 +54,11 @@ export function DiscountFields({
       </Field>
       <Field
         label="Additional discount (PKR)"
-        hint="Added to the percentage discount. The amount stays exact."
+        hint={
+          basis === 'booking'
+            ? 'Added to the percentage discount. Both together must be less than the booking amount.'
+            : 'Added to the percentage discount. The amount stays exact.'
+        }
       >
         <Input
           aria-label="Additional discount (PKR)"

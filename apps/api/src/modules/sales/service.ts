@@ -15,7 +15,7 @@ export async function detail(staff: Staff, id: number) {
     throw new HttpError(
       404,
       'SALE_CANCELLED',
-      'This sale is cancelled and has left the recovery list',
+      'This sale is cancelled, so there is nothing to follow up.',
     );
   const schedule = await currentSchedule(staff, sale.customer_id, id);
   return {

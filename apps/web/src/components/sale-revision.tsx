@@ -23,7 +23,7 @@ import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { useSettled } from '@/lib/use-settled';
 import { PdfActions } from './pdf-actions';
-import { day } from '@/lib/utils';
+import { day, percent } from '@/lib/utils';
 
 export function ProfileSaleRevision({
   sale,
@@ -137,6 +137,7 @@ export function SaleRevision({ detail: d, onClose }: { detail: SaleDetail; onClo
         onAdditional={setAdditional}
         fixed={tenant || !lookup.data}
         applied={preview.data?.discount_pct}
+        basis={s.discount_basis || 'price'}
       />
       {lookup.error && <ErrorState error={lookup.error} retry={() => lookup.refetch()} />}
       <label className="field">
@@ -329,7 +330,7 @@ export function SaleVersions({ sale }: { sale: number }) {
             </p>
             <p className="muted text-sm">
               Original property price <Money value={v.price.list_price} /> · Discount{' '}
-              {v.price.discount_pct}% · Net <Money value={v.price.net_price} />
+              {percent(v.price.discount_pct)} · Net <Money value={v.price.net_price} />
             </p>
             <p className="muted text-sm">
               Additional discount <Money value={v.price.additional_discount_amount || '0'} />;

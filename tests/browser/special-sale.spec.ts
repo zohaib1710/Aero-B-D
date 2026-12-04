@@ -42,7 +42,7 @@ for (const theme of ['light', 'dark'])
       const create = page.getByRole('button', { name: 'Create sale and record booking' });
       // No rows is allowed.
       await expect(create).toBeEnabled();
-      expect(plans.at(-1)).toEqual({ booking_amount: '405000.00', payments: [] });
+      expect(plans.at(-1)).toEqual({ booking_amount: '450000.00', payments: [] });
       await page.getByRole('button', { name: 'Add payment' }).click();
       await expect(create).toBeDisabled();
       await page.getByLabel('Payment 1 due date').fill('2027-02-10');

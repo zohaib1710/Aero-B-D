@@ -2,6 +2,7 @@ import type { Request, Response, NextFunction } from 'express';
 import { randomUUID } from 'node:crypto';
 import { ZodError } from 'zod';
 import pino from 'pino';
+import { businessMessage } from './messages.js';
 import type { Role, Staff } from '@aero-group/contracts';
 import { transaction } from './db.js';
 export const logger = pino({
@@ -66,15 +67,15 @@ export function errorHandler(error: unknown, req: Request, res: Response, _next:
   if ((e as { type?: string }).type === 'entity.parse.failed') {
     status = 400;
     code = 'INVALID_JSON';
-    message = 'Request body must contain valid JSON';
+    message = 'The information could not be read. Refresh the page and try again.';
   } else if ((e as { type?: string }).type === 'entity.too.large') {
     status = 413;
     code = 'REQUEST_TOO_LARGE';
-    message = 'Request body is too large';
+    message = 'That is too much information to save at once. Shorten it and try again.';
   } else if (e instanceof ZodError) {
     status = 400;
     code = 'VALIDATION_ERROR';
-    message = 'Please check the highlighted fields';
+    message = 'Please correct the following and try again.';
     details = e.issues.map((i) => ({ field: i.path.join('.'), message: i.message }));
   } else if (e instanceof HttpError) {
     status = e.status;
@@ -83,19 +84,20 @@ export function errorHandler(error: unknown, req: Request, res: Response, _next:
   } else if (e.code === 'P0001') {
     status = 400;
     code = 'BUSINESS_RULE';
-    message = e.message;
+    message = businessMessage(e.message);
   } else if (e.code === '23505') {
     status = 409;
     code = 'DUPLICATE';
-    message = 'This record already exists';
+    message = 'This has already been added. Check the existing records.';
   } else if (e.code === '23503' || e.code === '23514' || e.code === '22007' || e.code === '22008') {
     status = 400;
     code = 'INVALID_RELATION';
-    message = 'A value or related record is not allowed';
+    message =
+      'One of the values is not allowed, or a record it depends on is missing. Check your entries.';
   } else if (['ECONNREFUSED', 'ETIMEDOUT', 'ENOTFOUND', '42P01', '3F000'].includes(e.code || '')) {
     status = 503;
     code = 'DATABASE_UNAVAILABLE';
-    message = 'The database is unavailable or migrations have not been applied';
+    message = 'The system cannot reach its records right now. Wait a minute and try again.';
   }
   if (status >= 500)
     logger.error(

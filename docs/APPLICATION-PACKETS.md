@@ -28,9 +28,9 @@ Use the existing trusted PostgreSQL CA configuration when connecting. Rehearsal 
 
 ## Staff setup
 
-Administration → Shops: authorized managers/admins enter actual dimensions and optionally classify road-facing shops. Dimensions are descriptive; the existing area continues to control prices. Do not infer dimensions from area.
+Administration → Shops: authorized managers/admins enter actual dimensions and mark road-facing shops Yes or No. Dimensions are descriptive; the existing area continues to control prices. Do not infer dimensions from area.
 
-Administration → Business rules: set the independent road-facing premium or discount. It defaults to 0%, rounds to the nearest 0.5%, and applies only to subsequent sales. Corner calculations are unchanged. Sale revisions retain the saved road-facing adjustment.
+Administration → Shops → “Corner and road-facing pricing”: set the road-facing premium or discount. It defaults to 0%, rounds to the nearest 0.5%, and applies only to subsequent sales. The shared corner percentage is set in the same card. Sale revisions retain the saved road-facing adjustment.
 
 Customer profile → Edit customer: complete required application particulars. Every conditional field must contain a value or an explicit N/A choice. Postal address can copy the residential address. Historical blanks are never silently marked N/A. Profiles can still be saved partially.
 

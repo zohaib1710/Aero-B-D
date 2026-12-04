@@ -20,19 +20,26 @@ export async function pricing(body: unknown) {
   const p = salePricingSchema.parse(body);
   await query('SELECT id FROM document_pricing_settings WHERE id FOR SHARE');
   return (
-    await query('SELECT fn_quote_sale($1,$2,$3,$4,$5,COALESCE($6::date,current_date)) price', [
-      p.customer_id,
-      p.shop_id,
-      p.discount_pct ?? null,
-      p.additional_discount_amount,
-      p.historical_rate ?? null,
-      p.booking_date ?? null,
-    ])
+    await query(
+      'SELECT fn_quote_sale($1,$2,$3,$4,$5,COALESCE($6::date,current_date),NULL,$7) price',
+      [
+        p.customer_id,
+        p.shop_id,
+        p.discount_pct ?? null,
+        p.additional_discount_amount,
+        p.historical_rate ?? null,
+        p.booking_date ?? null,
+        p.booking_amount ?? null,
+      ],
+    )
   ).rows[0].price;
 }
 export async function preview(body: unknown) {
   const p = flexibleSalePlanSchema.parse(body);
   const price = await pricing(pickPricing(p));
+  // The entered booking is the agreed figure; the schedule starts from what is actually received.
+  const received = price.booking_payable as string;
+  const plan = { ...p.plan, booking_amount: received };
   const shop = (
     await query(
       'SELECT s.status,COALESCE(s.work_started_on,f.work_started_on) work FROM shops s JOIN floors f ON f.id=s.floor_id WHERE s.id=$1',
@@ -47,26 +54,20 @@ export async function preview(body: unknown) {
       ? (
           await query(
             'SELECT seq,kind,due_date,amount::text FROM fn_staged_schedule($1,$2::date,$3::jsonb,$4::date)',
-            [price.net_price, anchor, JSON.stringify(p.plan), shop.work],
+            [price.net_price, anchor, JSON.stringify(plan), shop.work],
           )
         ).rows
       : 'payments' in p.plan
         ? (
             await query(
               'SELECT seq,kind,due_date,amount::text FROM fn_special_schedule($1,$2::date,$3::jsonb)',
-              [price.net_price, anchor, JSON.stringify(p.plan)],
+              [price.net_price, anchor, JSON.stringify(plan)],
             )
           ).rows
         : (
             await query(
               "SELECT seq,kind,CASE WHEN kind='booking' THEN $3::date ELSE due_date END due_date,amount::text FROM fn_flexible_schedule($1,fn_simple_plan($1::numeric-$2::numeric,$2,$4,$5,$3::date))",
-              [
-                price.net_price,
-                p.plan.booking_amount,
-                anchor,
-                p.plan.period_months,
-                p.plan.larger_installments,
-              ],
+              [price.net_price, received, anchor, p.plan.period_months, p.plan.larger_installments],
             )
           ).rows;
   const readiness = await newSaleReadiness(p.customer_id, p.shop_id, p.application);
@@ -77,10 +78,7 @@ export async function preview(body: unknown) {
     booking_date: anchor,
     schedule,
     remaining_balance: (
-      await query('SELECT ($1::numeric-$2::numeric)::text amount', [
-        price.net_price,
-        p.plan.booking_amount,
-      ])
+      await query('SELECT ($1::numeric-$2::numeric)::text amount', [price.net_price, received])
     ).rows[0].amount,
   };
   return { ...result, preview_token: fingerprint(result) };
@@ -93,6 +91,7 @@ function pickPricing(p: ReturnType<typeof flexibleSalePlanSchema.parse>) {
     additional_discount_amount: p.additional_discount_amount,
     booking_date: p.booking_date,
     historical_rate: p.historical_rate,
+    booking_amount: p.plan.booking_amount,
   };
 }
 export async function create(staff: Staff, body: unknown, key: unknown) {

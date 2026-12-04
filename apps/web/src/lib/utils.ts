@@ -18,6 +18,11 @@ export function money(value: unknown, showCurrency = true) {
     (fraction && fraction !== '00' ? '.' + fraction.padEnd(2, '0') : '');
   return `${showCurrency ? 'PKR ' : ''}${formatted}`;
 }
+// Stored percentages carry many decimal places; show "10%", "2.5%".
+export function percent(value: unknown) {
+  const number = Number(value ?? 0);
+  return `${Number.isFinite(number) ? Number(number.toFixed(2)) : 0}%`;
+}
 export function day(value: unknown) {
   if (!value) return '—';
   const raw = String(value);

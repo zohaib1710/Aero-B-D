@@ -27,7 +27,7 @@ async function plan() {
     )
   )[0];
   return {
-    booking_amount: '90000',
+    booking_amount: '190000',
     period_months: 30,
     due_day: 10,
     stages: {
@@ -47,8 +47,8 @@ async function create(overrides: Record<string, unknown> = {}, p?: any) {
       'SELECT fn_create_staged_sale($1,1,4,$2,$3,$4,$5::date,$6,$7,$8::jsonb,$9::jsonb) id',
       [
         c,
-        overrides.discount ?? 10,
-        overrides.additional ?? '0',
+        overrides.discount ?? 0,
+        overrides.additional ?? '100000',
         overrides.rate ?? null,
         overrides.date ?? d,
         overrides.reason ?? null,
@@ -71,12 +71,16 @@ it('adds exact amount discounts, rounds only percentage half-up, and charges cor
     [10.25, '10.5000000000000000'],
     [10.75, '11.0000000000000000'],
   ]) {
-    const q = (await rows('SELECT fn_quote_sale($1,1,$2,27000) q', [c, input]))[0].q;
+    const q = (
+      await rows('SELECT fn_quote_sale($1,1,$2,27000,NULL,current_date,NULL,500000) q', [c, input])
+    )[0].q;
     expect(Number(q.discount_pct)).toBe(Number(pct));
     expect(q.additional_discount_amount).toBe('27000');
-    expect(Number(q.net_price)).toBe(1000000 - (1000000 * Number(pct)) / 100 - 27000 + 100000);
+    expect(Number(q.net_price)).toBe(1000000 - (500000 * Number(pct)) / 100 - 27000 + 100000);
   }
-  const q = (await rows('SELECT fn_quote_sale($1,1,0,27000) q', [c]))[0].q;
+  const q = (
+    await rows('SELECT fn_quote_sale($1,1,0,27000,NULL,current_date,NULL,500000) q', [c])
+  )[0].q;
   expect(Number(q.discount_amount)).toBe(27000);
   expect(Number(q.net_price)).toBe(1073000);
 });
@@ -85,9 +89,11 @@ it('retains fixed Tanant percentages while permitting an additional amount', asy
     "UPDATE customer_types SET name='Tanant' WHERE id=3;INSERT INTO floors(code,name,sort_order) VALUES('LG','Lower Ground',1),('UG','Upper Ground',3);SELECT fn_install_tenant_discount_policy();UPDATE customers SET type_id=(SELECT id FROM customer_types WHERE name='Tanant') WHERE name='Stage fixture'",
   );
   const c = await identity();
-  const q = (await rows('SELECT fn_quote_sale($1,1,NULL,12345.67) q', [c]))[0].q;
+  const q = (
+    await rows('SELECT fn_quote_sale($1,1,NULL,12345.67,NULL,current_date,NULL,200000) q', [c])
+  )[0].q;
   expect(Number(q.discount_pct)).toBe(30);
-  expect(Number(q.discount_amount)).toBe(312345.67);
+  expect(Number(q.discount_amount)).toBe(72345.67);
   expect(q.policy_id).toBeTruthy();
 });
 it('creates the seven-stage schedule and pending work obligation with exact reconciliation', async () => {
@@ -146,7 +152,10 @@ it('records historical rate and booking/payment dates without changing inventory
   const d = (await rows('SELECT (current_date-80)::text business_day'))[0].business_day;
   const p = await plan();
   p.booking_amount = '12345.67';
-  const id = await create({ date: d, rate: '85000.25', reason: 'Original agreement entered' }, p);
+  const id = await create(
+    { date: d, rate: '85000.25', reason: 'Original agreement entered', additional: '0' },
+    p,
+  );
   const s = (await rows('SELECT * FROM sales WHERE id=$1', [id]))[0];
   expect(Number(s.list_price)).toBe(850002.5);
   expect(s.pricing_source).toBe('historical_entry');
@@ -217,7 +226,9 @@ it('confirmed extra payments reduce undated obligations without losing allocatio
 it('discount revisions preserve protected rows, undated stages, and the saved corner premium', async () => {
   await db.exec('UPDATE shops SET is_corner=true WHERE id=1');
   const id = await create();
-  await db.exec('UPDATE shops SET rate_per_sqft=200000,corner_premium_pct=20 WHERE id=1');
+  await db.exec(
+    'UPDATE shops SET rate_per_sqft=200000 WHERE id=1;UPDATE document_pricing_settings SET corner_premium_pct=20',
+  );
   const before = await rows(
     'SELECT id,paid_amount FROM installments WHERE sale_id=$1 AND paid_amount>0',
     [id],
@@ -229,7 +240,8 @@ it('discount revisions preserve protected rows, undated stages, and the saved co
   const s = (await rows('SELECT * FROM sales WHERE id=$1', [id]))[0];
   expect(Number(s.discount_pct)).toBe(10.5);
   expect(Number(s.corner_premium_amount)).toBe(100000);
-  expect(Number(s.net_price)).toBe(970000);
+  // 10.5% of the 190,000 booking plus 25,000 off the price.
+  expect(Number(s.net_price)).toBe(1055050);
   expect(
     await rows('SELECT id,paid_amount FROM installments WHERE sale_id=$1 AND paid_amount>0', [id]),
   ).toEqual(before);
@@ -238,7 +250,7 @@ it('discount revisions preserve protected rows, undated stages, and the saved co
       (await rows('SELECT sum(amount)::text total FROM installments WHERE sale_id=$1', [id]))[0]
         .total,
     ),
-  ).toBe(970000);
+  ).toBe(1055050);
   expect(
     (
       await rows(
@@ -270,7 +282,7 @@ it('monthly dues include arrears and the whole current month, excluding awaiting
 });
 it('full booking produces only the booking row', async () => {
   const p = await plan();
-  p.booking_amount = '900000';
+  p.booking_amount = '1000000';
   const id = await create({}, p);
   expect((await rows('SELECT count(*)::int n FROM installments WHERE sale_id=$1', [id]))[0].n).toBe(
     1,
@@ -279,7 +291,9 @@ it('full booking produces only the booking row', async () => {
 });
 it('rejects excessive combined discounts', async () => {
   const c = await identity();
-  await expect(db.query('SELECT fn_quote_sale($1,1,10,950000)', [c])).rejects.toThrow(/exceed/);
+  await expect(
+    db.query('SELECT fn_quote_sale($1,1,10,950000,NULL,current_date,NULL,960000)', [c]),
+  ).rejects.toThrow(/less than the booking amount/);
 });
 
 it('rejects a backdated booking without a reason', async () => {
@@ -361,7 +375,7 @@ it('replacement plans support editable monthly, quarterly and semiannual shares 
     due_day: 31,
     recurring: { monthly: 40, quarterly: 35, semiannual: 25 },
   };
-  await db.query('SELECT fn_apply_staged_revision($1,1,10,0,$2::jsonb,false,$3)', [
+  await db.query('SELECT fn_apply_staged_revision($1,1,0,100000,$2::jsonb,false,$3)', [
     id,
     JSON.stringify(replacement),
     'New remaining schedule agreed',

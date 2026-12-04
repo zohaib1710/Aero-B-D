@@ -203,36 +203,38 @@ export function CompletenessChecklist({
 }) {
   if (!checklist) return null;
   return (
-    <section className="notice space-y-2" aria-live="polite">
+    <section className="notice notice-text space-y-3" aria-live="polite">
       <h3>{checklist.complete ? 'Application details complete' : 'Complete before saving'}</h3>
-      {checklist.missing.map((item) => (
-        <div key={item.field} className="text-sm">
-          <span>{item.label}</span>
-          {item.editor === 'customer' && (
-            <>
-              {' '}
-              —{' '}
-              <Link
-                className="record-link"
-                to={`/customers/${customer}`}
-                target="_blank"
-                rel="noopener"
-              >
-                Edit profile
-              </Link>
-            </>
-          )}
-          {item.editor === 'inventory' && (
-            <>
-              {' '}
-              —{' '}
-              <Link className="record-link" to="/administration" target="_blank" rel="noopener">
-                Ask authorized staff to update inventory
-              </Link>
-            </>
-          )}
-        </div>
-      ))}
+      <ul className="list-disc space-y-1 pl-5">
+        {checklist.missing.map((item) => (
+          <li key={item.field} className="text-sm">
+            <span>{item.label}</span>
+            {item.editor === 'customer' && (
+              <>
+                {' '}
+                —{' '}
+                <Link
+                  className="record-link"
+                  to={`/customers/${customer}`}
+                  target="_blank"
+                  rel="noopener"
+                >
+                  Edit profile
+                </Link>
+              </>
+            )}
+            {item.editor === 'inventory' && (
+              <>
+                {' '}
+                —{' '}
+                <Link className="record-link" to="/administration" target="_blank" rel="noopener">
+                  Ask authorized staff to update inventory
+                </Link>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
       {!checklist.complete && (
         <p className="text-xs muted">
           Open the editor in another tab, then return here. Your sale entries stay in this form. Ask

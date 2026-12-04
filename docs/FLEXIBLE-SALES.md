@@ -8,7 +8,9 @@ Each new sale stores the original area-times-rate price. Booking defaults to tod
 
 The percentage component rounds half-up to the nearest 0.5 percentage point: 10.24 becomes 10, 10.25 becomes 10.5, and 10.75 becomes 11. Additional PKR discounts remain exact and add to the percentage discount. Non-Tanant defaults to 10% plus PKR 0; amount-only uses 0%. Tanant retains the required floor percentage and eligibility, while permitting an additional fixed discount. Combined discounts cannot exceed original price, and the final price must be positive.
 
-Admin/manager inventory setup classifies a shop as corner, non-corner, or unspecified. Corner premium defaults to 10% of original price, separately from discounts. Existing unspecified shops are not guessed or charged. Sale prices snapshot the classification and premium; subsequent inventory changes affect future sales only. Inventory rate changes and corner changes retain actors, old/new values and reasons.
+Sales created from migration `202612040003_booking_discount.sql` work the percentage discount out on the booking amount (entered before discount), not the shop price. Example: shop PKR 10,000,000, booking PKR 1,000,000, 10% gives PKR 100,000; the customer pays PKR 900,000, the final price is PKR 9,900,000 and PKR 9,000,000 is left to schedule. Percentage plus additional discount must be less than the booking amount. Booking percentage is of the shop price; later stages are percentages of the final price. Earlier sales keep the shop-price rule, including when revised. This replaces any shop-price discount wording below for new sales.
+
+Each shop is marked “Corner shop” and “Road facing” Yes or No (default No). One corner percentage (default 10% of original price, separate from discounts) and the road-facing percentage are set for all shops under Administration → Shops. Sale prices snapshot the percentages used, so later changes do not affect existing sales (migration `202612040002_pricing_flags.sql`).
 
 `final price = original price - percentage discount - additional discount + corner premium`
 

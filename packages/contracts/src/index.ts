@@ -1,5 +1,6 @@
 import { z } from 'zod';
 export * from './assistant.js';
+export * from './messages.js';
 
 export const roles = ['admin', 'manager', 'accounts', 'officer'] as const;
 export type Role = (typeof roles)[number];
@@ -175,21 +176,19 @@ export const typeSchema = z.object({
   grace_days: z.coerce.number().int().min(0).max(3650).nullable().optional(),
   late_fee_pct_month: z.coerce.number().min(0).max(100).nullable().optional(),
 });
+// Shop flags are always Yes or No; the percentages are set once for all shops.
+const yesNoFlag = z.preprocess(
+  (v) => (v === 'true' ? true : v === 'false' ? false : v),
+  z.boolean().optional(),
+);
 export const shopSchema = z.object({
   dimensions: z.string().trim().max(160).nullable().optional(),
-  is_road_facing: z.preprocess(
-    (v) => (v === 'true' ? true : v === 'false' ? false : v === '' ? null : v),
-    z.boolean().nullable().optional(),
-  ),
+  is_road_facing: yesNoFlag,
   shop_no: z.string().trim().min(1).max(50),
   floor_id: id,
   area_sqft: positiveAmount,
   rate_per_sqft: amount,
-  is_corner: z.preprocess(
-    (v) => (v === 'true' ? true : v === 'false' ? false : v === '' ? null : v),
-    z.boolean().nullable().optional(),
-  ),
-  corner_premium_pct: z.coerce.number().min(0).max(100).optional(),
+  is_corner: yesNoFlag,
 });
 export const inviteSchema = z.object({
   name: z.string().trim().min(2).max(100),
@@ -304,6 +303,7 @@ export const salePricingSchema = z
     additional_discount_amount: amount.default('0'),
     booking_date: date.optional(),
     historical_rate: positiveAmount.optional(),
+    booking_amount: positiveAmount.optional(),
   })
   .strict();
 export const flexibleSalePlanSchema = salePricingSchema
@@ -382,6 +382,9 @@ export type FlexiblePreview = {
   corner_premium_pct?: string;
   corner_classification?: boolean | null;
   remaining_balance?: string;
+  discount_basis?: 'price' | 'booking';
+  booking_gross?: string | null;
+  booking_payable?: string | null;
   ordinary_installment?: string;
   larger_installment?: string;
   list_price: string;
@@ -467,6 +470,8 @@ export interface Sale {
   road_facing_direction?: string;
   road_facing_pct?: string;
   road_facing_amount?: string;
+  discount_basis?: 'price' | 'booking';
+  booking_gross?: string | null;
   additional_discount_amount?: string;
   percentage_discount_amount?: string;
   corner_premium_amount?: string;

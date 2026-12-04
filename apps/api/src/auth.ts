@@ -15,12 +15,20 @@ const options = {
 };
 export function authClient() {
   if (!config.SUPABASE_URL || !config.SUPABASE_ANON_KEY)
-    throw new HttpError(503, 'AUTH_NOT_CONFIGURED', 'Supabase Auth has not been configured');
+    throw new HttpError(
+      503,
+      'AUTH_NOT_CONFIGURED',
+      'Sign-in is not set up yet. Contact your administrator.',
+    );
   return createClient(config.SUPABASE_URL, config.SUPABASE_ANON_KEY, options);
 }
 export function adminClient() {
   if (!config.SUPABASE_URL || !config.SUPABASE_SERVICE_ROLE_KEY)
-    throw new HttpError(503, 'AUTH_NOT_CONFIGURED', 'Staff administration has not been configured');
+    throw new HttpError(
+      503,
+      'AUTH_NOT_CONFIGURED',
+      'Staff accounts are not set up yet. Contact your administrator.',
+    );
   return createClient(config.SUPABASE_URL, config.SUPABASE_SERVICE_ROLE_KEY, options);
 }
 const cookieOptions = {
@@ -57,7 +65,13 @@ export function csrf(req: Request, _res: Response, next: NextFunction) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
   const origin = req.get('Origin');
   if (origin && !allowedOrigin(origin, config.APP_URL, config.NODE_ENV === 'development'))
-    return next(new HttpError(403, 'INVALID_ORIGIN', 'Request origin is not allowed'));
+    return next(
+      new HttpError(
+        403,
+        'INVALID_ORIGIN',
+        'Open the system from its official address and try again.',
+      ),
+    );
   const token = req.get('X-CSRF-Token');
   if (!token || !req.cookies?.aero_csrf || !sameSecret(token, req.cookies.aero_csrf))
     return next(new HttpError(403, 'CSRF_FAILED', 'Please refresh the page and try again'));

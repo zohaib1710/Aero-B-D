@@ -165,16 +165,15 @@ router.post(
     const s = shopSchema.parse(req.body);
     return (
       await query(
-        'INSERT INTO shops(shop_no,floor_id,area_sqft,rate_per_sqft,is_corner,corner_premium_pct,dimensions,is_road_facing) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *',
+        'INSERT INTO shops(shop_no,floor_id,area_sqft,rate_per_sqft,is_corner,dimensions,is_road_facing) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',
         [
           s.shop_no,
           s.floor_id,
           s.area_sqft,
           s.rate_per_sqft,
-          s.is_corner ?? null,
-          s.corner_premium_pct ?? 10,
+          s.is_corner ?? false,
           s.dimensions ?? null,
-          s.is_road_facing ?? null,
+          s.is_road_facing ?? false,
         ],
       )
     ).rows[0];
@@ -216,26 +215,13 @@ router.patch(
     if (
       s.status !== 'available' &&
       Object.keys(d).some(
-        (k) =>
-          ![
-            'rate_per_sqft',
-            'is_corner',
-            'corner_premium_pct',
-            'dimensions',
-            'is_road_facing',
-          ].includes(k),
+        (k) => !['rate_per_sqft', 'is_corner', 'dimensions', 'is_road_facing'].includes(k),
       )
     )
       throw new HttpError(400, 'SHOP_BOOKED', 'Only available shops can be edited');
     if (
       Object.keys(d).some((k) =>
-        [
-          'rate_per_sqft',
-          'is_corner',
-          'corner_premium_pct',
-          'dimensions',
-          'is_road_facing',
-        ].includes(k),
+        ['rate_per_sqft', 'is_corner', 'dimensions', 'is_road_facing'].includes(k),
       )
     ) {
       const reason = z.string().trim().min(3).max(1000).parse(req.body.reason);
@@ -264,7 +250,7 @@ router.put(
       throw new HttpError(
         400,
         'LEGACY_SETTING',
-        'Booking minimums and discount approval limits no longer apply to flexible sales',
+        'These old booking and discount limits are no longer used.',
       );
     const { value } = z
       .object({
@@ -292,13 +278,14 @@ router.put(
       .object({
         road_facing_direction: z.enum(['premium', 'discount']),
         road_facing_pct: z.coerce.number().min(0).max(100),
+        corner_premium_pct: z.coerce.number().min(0).max(100),
       })
       .strict()
       .parse(req.body);
     return (
       await query(
-        'UPDATE document_pricing_settings SET road_facing_direction=$1,road_facing_pct=round($2::numeric*2)/2 WHERE id RETURNING *',
-        [p.road_facing_direction, p.road_facing_pct],
+        'UPDATE document_pricing_settings SET road_facing_direction=$1,road_facing_pct=round($2::numeric*2)/2,corner_premium_pct=round($3::numeric*2)/2 WHERE id RETURNING *',
+        [p.road_facing_direction, p.road_facing_pct, p.corner_premium_pct],
       )
     ).rows[0];
   }),

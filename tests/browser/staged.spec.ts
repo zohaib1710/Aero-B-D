@@ -35,7 +35,9 @@ test('sale preview shows normalized percentages and recovers from a failed reque
   await page.getByLabel('Confirmation due date', { exact: true }).fill('2027-03-10');
   await page.getByLabel('Possession due date', { exact: true }).fill('2029-06-10');
   await expect(
-    page.getByText('Rounded to the nearest 0.5%. Applied: 10%.', { exact: true }),
+    page.getByText('Of the booking amount. Rounded to the nearest 0.5%. Applied: 10%.', {
+      exact: true,
+    }),
   ).toBeVisible();
   const panel = page.getByRole('region', { name: 'Schedule review' });
   await expect(panel.getByText('Preview temporarily unavailable')).toBeVisible();

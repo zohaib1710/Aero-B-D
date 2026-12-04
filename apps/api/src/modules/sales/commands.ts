@@ -40,7 +40,7 @@ export async function command<T>(
       throw new HttpError(
         409,
         'IDEMPOTENCY_CONFLICT',
-        'This request key belongs to a different action',
+        'This form was already used for something else. Refresh the page and try again.',
       );
     return previous.response as T;
   }

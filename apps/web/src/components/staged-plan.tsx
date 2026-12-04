@@ -114,18 +114,21 @@ export function RecurringFields({
 }
 export function BookingFields({
   amount,
-  net,
+  listPrice,
   bookingEntry,
   setBookingEntry,
 }: {
   amount: string;
-  net?: string;
+  listPrice?: string;
   bookingEntry: { mode: 'amount' | 'percentage'; value: string };
   setBookingEntry: (v: { mode: 'amount' | 'percentage'; value: string }) => void;
 }) {
   return (
     <div className="form-grid">
-      <Field label="Booking amount (PKR)" hint="The initial payment recorded with this sale.">
+      <Field
+        label="Booking amount (PKR)"
+        hint="Before discount. The customer pays this amount less the discount."
+      >
         <Input
           aria-label="Booking amount (PKR)"
           required
@@ -136,7 +139,7 @@ export function BookingFields({
           onChange={(e) => setBookingEntry({ mode: 'amount', value: e.target.value })}
         />
       </Field>
-      <Field label="Booking (%)">
+      <Field label="Booking (%)" hint="Percentage of the shop price.">
         <Input
           type="number"
           min="0.01"
@@ -145,8 +148,8 @@ export function BookingFields({
           value={
             bookingEntry.mode === 'percentage'
               ? bookingEntry.value
-              : net && Number(net) > 0
-                ? new Decimal(amount || 0).div(net).mul(100).toDecimalPlaces(4).toString()
+              : listPrice && Number(listPrice) > 0
+                ? new Decimal(amount || 0).div(listPrice).mul(100).toDecimalPlaces(4).toString()
                 : ''
           }
           onChange={(e) => setBookingEntry({ mode: 'percentage', value: e.target.value })}
@@ -159,20 +162,24 @@ export function StagePlanEditor({
   value,
   onChange,
   net,
+  received,
+  listPrice,
   bookingEntry,
   setBookingEntry,
 }: {
   value: StagedPlan;
   onChange: (v: StagedPlan) => void;
   net?: string;
+  received: string;
+  listPrice?: string;
   bookingEntry: { mode: 'amount' | 'percentage'; value: string };
   setBookingEntry: (v: { mode: 'amount' | 'percentage'; value: string }) => void;
 }) {
-  const full = !!net && Number(value.booking_amount) >= Number(net);
+  const full = !!net && Number(received) >= Number(net);
   const remaining = Decimal.max(
     0,
     new Decimal(net || 0)
-      .minus(value.booking_amount || 0)
+      .minus(received || 0)
       .minus(
         Object.values(value.stages).reduce(
           (sum, stage) => sum.plus(portion(net, stage.percentage)),
@@ -209,7 +216,7 @@ export function StagePlanEditor({
     <div className="space-y-5">
       <BookingFields
         amount={value.booking_amount}
-        net={net}
+        listPrice={listPrice}
         bookingEntry={bookingEntry}
         setBookingEntry={setBookingEntry}
       />

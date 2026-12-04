@@ -15,7 +15,7 @@ export async function reminderPreview(staff: Staff, sale: number) {
     throw new HttpError(
       400,
       'NOTHING_UNPAID',
-      'No dated unpaid obligations are available for a reminder on this active sale',
+      'There is no unpaid payment with a due date, so no reminder is needed.',
     );
   return row;
 }
